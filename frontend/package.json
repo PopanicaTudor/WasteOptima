@@ -6,7 +6,8 @@
     "start": "ng serve --host 127.0.0.1 --port 4200",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "smoke:firebase": "node scripts/firebase-smoke.mjs"
   },
   "private": true,
   "engines": {
@@ -19,6 +20,7 @@
     "@angular/core": "21.2.27",
     "@angular/platform-browser": "21.2.27",
     "@angular/router": "21.2.27",
+    "firebase": "13.4.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -31,6 +33,11 @@
     "vitest": "^4.0.8"
   },
   "overrides": {
+    "firebase@13.4.0": {
+      "@firebase/firestore@4.20.0": {
+        "@grpc/grpc-js": "1.13.6"
+      }
+    },
     "@angular/cli@21.2.32": {
       "pacote@21.5.1": {
         "glob@^13.0.0": "14.0.8"

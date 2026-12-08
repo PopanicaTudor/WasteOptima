@@ -131,7 +131,7 @@ npm ci
 npm start
 ```
 
-Deschide aplicația la [http://127.0.0.1:4200](http://127.0.0.1:4200). Serverul de dezvoltare rulează independent de Docker Compose. Integrările cu Firebase, ArcGIS și API-ul Flask sunt planificate pentru sarcini ulterioare.
+Deschide aplicația la [http://127.0.0.1:4200](http://127.0.0.1:4200). Serverul de dezvoltare rulează independent de Docker Compose. Configurarea Firebase este descrisă mai jos. Integrările cu ArcGIS și API-ul Flask sunt planificate pentru sarcini ulterioare.
 
 | Rută | Pagină |
 |---|---|
@@ -164,3 +164,35 @@ Rămân două surse de avertizări în instrumentele de dezvoltare:
 - `minimatch@10.2.6` rămâne în ramurile `pacote` → `npm-packlist` → `ignore-walk` și `pacote` → `sigstore` → `@sigstore/tuf` → `tuf-js` → `@tufjs/models`. Expunerea ține de potrivirea tiparelor în fișierele pachetelor și în metadatele de delegare TUF. Remedierea necesită versiuni ale acestor dependențe care declară suport pentru `minimatch` corectat. [Amplificarea tiparelor](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [Potrivirea incorectă a valorilor escape](https://github.com/advisories/GHSA-c859-jr93-m5j4)
 
 Reevaluează ambele ramuri la următoarea actualizare Angular CLI. Aceste pachete fac parte din instrumentele Node.js de dezvoltare și nu rulează în aplicația din browser.
+
+## Configurarea Firebase
+
+1. În Firebase Console, deschide proiectul `wasteoptima-tnt` și verifică înregistrarea aplicației Web în setările proiectului.
+2. În **Authentication → Sign-in method**, activează **Email/Password** și păstrează autentificarea anonimă dezactivată.
+3. În **Realtime Database**, folosește instanța din `europe-west1` și pornește în modul blocat. Fișierul `firebase/database.rules.json` documentează regulile inițiale, cu citirea și scrierea interzise. Regulile din depozit nu se publică automat.
+4. În `frontend/`, dacă fișierul local lipsește, copiază `src/environments/firebase.example.json` în `src/environments/firebase.local.json`. Completează valorile cu setările aplicației Web din Firebase Console, inclusiv `databaseURL` din Realtime Database, apoi pornește `npm start`.
+
+```powershell
+if (-not (Test-Path src/environments/firebase.local.json)) {
+    Copy-Item src/environments/firebase.example.json src/environments/firebase.local.json
+}
+```
+
+Configurația Web este publică în browser. Fișierul specific proiectului rămâne în afara Git pentru a separa mediile. Cheile private ale conturilor de serviciu și credențialele Admin SDK sunt secrete și trebuie păstrate exclusiv pe backend. Frontendul folosește SDK-ul modular pentru App, Auth și RTDB. Pachetul SDK include tranzitiv și Firestore, care nu este folosit de aplicație. Pentru această ramură, `package.json` fixează `@grpc/grpc-js` la versiunea corectată `1.13.6` până la actualizarea dependenței în SDK.
+
+În pagina **Administrare**, Angular încarcă la cerere configurația locală și reutilizează instanța Firebase. Serviciul din `src/app/core/firebase/` urmărește starea autentificării și `.info/connected` și dezabonează ascultătorii la ieșirea din pagină. Indicatorul afișează numai starea conexiunii RTDB. Aplicația nu accesează date operaționale în această etapă.
+
+Din `frontend/`, rulează testele unitare cu SDK simulat și apoi testul de conectivitate la proiectul configurat.
+
+```powershell
+npm test -- --watch=false
+npm run smoke:firebase
+```
+
+Testul live verifică starea inițială neautentificată, conectarea la RTDB și respingerea unei citiri neautentificate din `/operational`. Testul nu scrie date și închide ascultătorii și instanța temporară. Pentru a verifica separat autentificarea cu e-mail și parolă, creează manual un cont temporar în **Authentication → Users** și rulează comanda de mai jos într-un terminal interactiv. Introdu e-mailul și parola la solicitările mascate. După test, șterge manual contul temporar din consolă.
+
+```powershell
+npm run smoke:firebase -- --email-password
+```
+
+PostgreSQL rămâne baza de date persistentă și sursa de adevăr. Firebase RTDB va distribui starea operațională către Angular, Firebase Auth furnizează autentificarea utilizatorilor, iar RabbitMQ transportă telemetria și comenzile.

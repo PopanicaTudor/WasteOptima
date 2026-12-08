@@ -25,6 +25,7 @@ yarn-error.log*
 .env.*
 !.env.example
 !.env.*.example
+/frontend/src/environments/firebase.local.json
 secrets/
 credentials/
 *service-account*.json

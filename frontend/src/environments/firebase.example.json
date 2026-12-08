@@ -1,0 +1,7 @@
+{
+  "apiKey": "REPLACE_WITH_WEB_API_KEY",
+  "authDomain": "REPLACE_WITH_AUTH_DOMAIN",
+  "databaseURL": "REPLACE_WITH_DATABASE_URL",
+  "projectId": "REPLACE_WITH_PROJECT_ID",
+  "appId": "REPLACE_WITH_WEB_APP_ID"
+}
