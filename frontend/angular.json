@@ -24,6 +24,7 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
+            "loader": { ".woff2": "file" },
             "assets": [
               {
                 "glob": "**/*",
@@ -33,7 +34,12 @@
                 "glob": "firebase.local.json",
                 "input": "src/environments",
                 "output": "config"
-              }
+              },
+              { "glob": "**/*", "input": "node_modules/@arcgis/core/assets", "output": "assets/arcgis/core" },
+              { "glob": "**/*", "input": "node_modules/@arcgis/map-components/dist/cdn/assets", "output": "assets/arcgis/map/assets" },
+              { "glob": "**/*", "input": "node_modules/@arcgis/common-components/dist/cdn/assets", "output": "assets/arcgis/common/assets" },
+              { "glob": "**/*", "input": "node_modules/@esri/calcite-components/dist/cdn/assets", "output": "assets/arcgis/calcite/assets" },
+              { "glob": "main.css", "input": "node_modules/@esri/calcite-components/dist/cdn", "output": "assets/arcgis/calcite" }
             ],
             "styles": [
               "src/styles.scss"
@@ -58,7 +64,21 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "assets": [
+                { "glob": "**/*", "input": "public" },
+                { "glob": "firebase.local.json", "input": "src/environments", "output": "config" },
+                { "glob": "**/*", "input": "node_modules/@arcgis/core/assets", "output": "assets/arcgis/core" },
+                { "glob": "**/*", "input": "node_modules/@arcgis/map-components/dist/cdn/assets", "output": "assets/arcgis/map/assets" },
+                { "glob": "**/*", "input": "node_modules/@arcgis/common-components/dist/cdn/assets", "output": "assets/arcgis/common/assets" },
+                { "glob": "**/*", "input": "node_modules/@esri/calcite-components/dist/cdn/assets", "output": "assets/arcgis/calcite/assets" },
+                { "glob": "main.css", "input": "node_modules/@esri/calcite-components/dist/cdn", "output": "assets/arcgis/calcite" },
+                {
+                  "glob": "gis-local/{sector6-view.json,sector6_boundary.geojson,collection_platforms_population.geojson,population_cells.geojson,sector6_roads.geojson}",
+                  "input": "src",
+                  "output": "/"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"

@@ -7,7 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "smoke:firebase": "node scripts/firebase-smoke.mjs"
+    "smoke:firebase": "node scripts/firebase-smoke.mjs",
+    "prepare:gis": "node scripts/prepare-gis.mjs"
   },
   "private": true,
   "engines": {
@@ -20,6 +21,10 @@
     "@angular/core": "21.2.27",
     "@angular/platform-browser": "21.2.27",
     "@angular/router": "21.2.27",
+    "@arcgis/common-components": "5.1.27",
+    "@arcgis/core": "5.1.27",
+    "@arcgis/map-components": "5.1.27",
+    "@esri/calcite-components": "5.1.2",
     "firebase": "13.4.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
