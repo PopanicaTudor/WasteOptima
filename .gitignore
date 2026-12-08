@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Angular / Node.js
+node_modules/
+.angular/
+dist/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+secrets/
+credentials/
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+
+# GIS datasets - kept locally until reviewed
+/data/raw/
+/data/processed/
+*.tif
+*.tiff
+*.gpkg
+
+# Local databases and runtime files
+*.db
+*.sqlite
+*.sqlite3
+postgres_data/
+rabbitmq_data/
+logs/
+*.log
+tmp/
+
+# Docker local configuration
+docker-compose.override.yml
+
+# IDEs and editors
+.idea/
+.vscode/
+*.swp
+
+# Operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Archives
+*.zip
+*.rar
+*.7z
