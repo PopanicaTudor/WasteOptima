@@ -67,3 +67,6 @@ Desktop.ini
 *.zip
 *.rar
 *.7z
+
+# GIS local cache
+/cache/
