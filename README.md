@@ -1,2 +1,62 @@
 # WasteOptima
-GIS-based urban waste collection simulation and optimization system
+
+## Descriere
+
+WasteOptima este un prototip academic de sistem GIS destinat monitorizării, simulării și optimizării colectării deșeurilor urbane din Sectorul 6, București.
+
+Proiectul este realizat în cadrul disciplinei Integrarea Sistemelor Informatice (ISI), Facultatea de Automatică și Calculatoare, POLITEHNICA București, anul universitar 2026–2027.
+
+## Funcționalități propuse
+
+- Monitorizarea în timp real a containerelor și vehiculelor simulate.
+- Simularea colectării separate a celor patru fracții de deșeuri.
+- Optimizarea dinamică a traseelor de colectare.
+- Predicția gradului de umplere și colectarea preventivă.
+- Analiza acoperirii geografice și recomandarea unor noi amplasamente.
+- Compararea strategiilor de colectare și simularea scenariilor What-if.
+- Autentificare și acces în funcție de rol.
+
+## Tehnologii
+
+| Componentă | Tehnologii |
+|---|---|
+| Frontend | Angular, TypeScript, ArcGIS Maps SDK |
+| Backend | Python, Flask, REST API |
+| Bază de date | PostgreSQL, Supabase |
+| Monitorizare în timp real | Firebase Realtime Database |
+| Autentificare | Firebase Authentication |
+| Mesagerie | RabbitMQ, MQTT, AMQP |
+| Simulare | Python |
+| Procesare GIS | OSMnx, NetworkX, GeoPandas, Rasterio, SciPy |
+| Infrastructură | Docker Compose, Git, GitHub |
+
+## Surse de date
+
+- Primăria Sectorului 6 – amplasamentele platformelor de colectare.
+- OpenStreetMap – limite administrative și rețea rutieră.
+- Copernicus GHS-POP – distribuția estimată a populației.
+
+Telemetria și operațiunile de colectare sunt simulate software.
+
+## Echipa proiectului
+
+| Membru | Responsabilități principale |
+|---|---|
+| Popanica-Răboj Tudor | Backend, baze de date, mesagerie, simulare și optimizare |
+| Tudor Mihaela | Frontend, ArcGIS, Firebase și analiză GIS |
+
+## Planificare
+
+- M0 – Definirea temei și documentație inițială
+- M1 – Setup
+- M2 – Implementare
+- M3 – Integrare
+- M4 – Prezentare finală
+
+## Resurse
+
+- [Board Trello](https://trello.com/b/2BuFCaRJ/wasteoptima)
+
+## Stadiul proiectului
+
+Proiect în dezvoltare. Instrucțiunile de instalare, configurare și rulare vor fi completate pe parcursul implementării.
