@@ -1,0 +1,55 @@
+:root {
+  color-scheme: light;
+  --canvas: #f5f7f5;
+  --surface: #fff;
+  --text: #192922;
+  --muted: #50635a;
+  --border: #dce5de;
+  --accent: #28664d;
+  --accent-strong: #1d523b;
+  --accent-soft: #e8f3ec;
+  --radius: 0.85rem;
+  --panel-shadow: 0 1px 2px rgb(22 53 38 / 5%);
+
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--text);
+  background: var(--canvas);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; line-height: 1.5; }
+h1, h2, h3, p { margin: 0; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.surface {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--panel-shadow);
+}
+
+.panel-heading {
+  padding: 1rem 1.15rem;
+  border-block-end: 1px solid var(--border);
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 680;
+
+  app-icon { vertical-align: -0.15em; margin-inline-end: 0.45rem; color: var(--accent); }
+}
+
+.feature-grid { display: grid; gap: 1rem; }
+
+@container workspace (min-width: 39rem) {
+  .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -1,0 +1,35 @@
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  @switch (name()) {
+    @case ('dashboard') {
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/>
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/>
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/>
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.2"/>
+    }
+    @case ('map') { <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/> }
+    @case ('simulation') { <path d="M4 19h16M7 15v-4m5 4V6m5 9V9"/> }
+    @case ('history') { <path d="M3 11a9 9 0 1 1 2.4 7.1M3 5v6h6m3-4v5l3 2"/> }
+    @case ('settings') {
+      <path d="M4 7h3m4 0h9M4 12h9m4 0h3M4 17h3m4 0h9"/>
+      <circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="17" r="2"/>
+    }
+    @case ('container') { <path d="M4 6h16M9 6V3.5h6V6M6 6l1 14h10l1-14m-8 4v6m4-6v6"/> }
+    @case ('truck') {
+      <path d="M3 6h11v11H3V6Zm11 4h4l3 3v4h-7"/>
+      <circle cx="7" cy="18" r="2" fill="var(--icon-bg, white)"/>
+      <circle cx="17.5" cy="18" r="2" fill="var(--icon-bg, white)"/>
+    }
+    @case ('alert') { <path d="m12 4 9 16H3l9-16Zm0 6v4m0 3h.01"/> }
+    @case ('collection') { <path d="M9 5H5v15h14V5h-4M9 4h6v4H9V4Zm0 10 2 2 4-4"/> }
+    @case ('location') { <path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/> }
+    @case ('menu') { <path d="M4 6h16M4 12h16M4 18h16"/> }
+    @case ('close') { <path d="m6 6 12 12M18 6 6 18"/> }
+    @case ('activity') { <path d="M3 12h4l3-6 4 12 3-6h4"/> }
+    @case ('layers') { <path d="m3 9 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5M3 17l9 5 9-5"/> }
+    @case ('users') {
+      <circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/>
+    }
+    @case ('arrow-left') { <path d="M20 12H4m7-7-7 7 7 7"/> }
+  }
+</svg>
