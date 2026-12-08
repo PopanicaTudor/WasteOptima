@@ -89,3 +89,34 @@ Oprește serviciul când ai terminat.
 ```powershell
 docker compose down
 ```
+
+## Pornirea RabbitMQ și verificarea mesageriei
+
+Docker Compose folosește imaginea oficială `rabbitmq:4.3.8-management`, cu pluginurile de management și MQTT activate la pornire. Configurează `RABBITMQ_DEFAULT_USER` cu un utilizator local diferit de `guest` și setează o parolă proprie în `RABBITMQ_DEFAULT_PASS`, în fișierul `.env` din rădăcina proiectului. Aceste valori inițializează contul la prima pornire cu un volum gol. Un volum existent păstrează conturile și parolele deja configurate.
+
+Pornește backendul și RabbitMQ din rădăcina proiectului.
+
+```powershell
+docker compose config --quiet
+docker compose up -d --wait --wait-timeout 90
+```
+
+Pe calculatorul gazdă, folosește `RABBITMQ_HOST=127.0.0.1` sau `localhost`. Clienții din rețeaua Docker Compose folosesc numele serviciului `rabbitmq` și porturile interne. Porturile publicate implicit sunt `5672` pentru AMQP 0-9-1, `1883` pentru MQTT și `15672` pentru interfața de administrare. Deschide [interfața RabbitMQ](http://127.0.0.1:15672) și autentifică-te cu utilizatorul și parola din `.env`. Porturile sunt publicate doar pe `127.0.0.1`. Porturile MQTT și AMQP folosesc conexiuni fără TLS și sunt destinate exclusiv dezvoltării locale.
+
+Rulează testul de mesagerie într-un mediu Python separat.
+
+```powershell
+python -m venv .\tmp\messaging-venv
+.\tmp\messaging-venv\Scripts\python.exe -m pip install -r requirements-messaging.txt
+.\tmp\messaging-venv\Scripts\python.exe scripts/test_messaging.py
+```
+
+Testul verifică ambele direcții de comunicare. Pluginul MQTT folosește exchange-ul `amq.topic` și traduce topicul `wasteoptima/tests/<id>/telemetry` în cheia de rutare AMQP `wasteoptima.tests.<id>.telemetry`. La publicarea din AMQP către MQTT, traducerea se aplică în sens invers.
+
+Oprește serviciile când ai terminat.
+
+```powershell
+docker compose down
+```
+
+Comanda păstrează volumul `rabbitmq_data`. Ștergerea volumului elimină starea brokerului, inclusiv conturile, permisiunile, cozile și mesajele persistente. La următoarea pornire cu un volum gol, contul implicit este creat din valorile curente din `.env`.
