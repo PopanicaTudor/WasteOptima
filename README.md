@@ -120,3 +120,47 @@ docker compose down
 ```
 
 Comanda păstrează volumul `rabbitmq_data`. Ștergerea volumului elimină starea brokerului, inclusiv conturile, permisiunile, cozile și mesajele persistente. La următoarea pornire cu un volum gol, contul implicit este creat din valorile curente din `.env`.
+
+## Pornirea frontendului Angular
+
+Instalează Node.js 24 LTS, cu npm. Frontendul folosește Angular 21 și Angular CLI instalat local prin npm. Pentru instalarea dependențelor pe baza fișierului `package-lock.json` și pornirea serverului de dezvoltare, rulează comenzile din rădăcina proiectului.
+
+```powershell
+cd frontend
+npm ci
+npm start
+```
+
+Deschide aplicația la [http://127.0.0.1:4200](http://127.0.0.1:4200). Serverul de dezvoltare rulează independent de Docker Compose. Integrările cu Firebase, ArcGIS și API-ul Flask sunt planificate pentru sarcini ulterioare.
+
+| Rută | Pagină |
+|---|---|
+| `/` | Redirecționare către `/dashboard` |
+| `/dashboard` | Dashboard operațional cu indicatori, hartă și activitate recentă |
+| `/urban-analysis` | Analiză urbană cu spațiu pentru hartă și analizele planificate |
+| `/simulations` | Configurarea scenariilor și compararea strategiilor de colectare |
+| `/history` | Istoricul operațiunilor de colectare |
+| `/administration` | Parametrii simulării și rolurile utilizatorilor |
+| Orice altă adresă | Pagină negăsită, cu revenire la dashboard |
+
+În `frontend/src/app/`, directorul `layout/` conține structura aplicației, `features/` conține paginile încărcate la accesare, iar `shared/components/` grupează componentele reutilizabile. Paginile afișează stări inițiale până la implementarea integrărilor.
+
+Pentru compilarea de producție și testele unitare Vitest, rulează comenzile din `frontend/`.
+
+```powershell
+npm run build
+npm test -- --watch=false
+```
+
+Rezultatul compilării se află în `frontend/dist/wasteoptima/browser/`.
+
+### Auditul dependențelor frontend
+
+`npm audit --omit=dev` nu raportează vulnerabilități. Pentru Angular CLI `21.2.32`, proiectul fixează `glob` la `14.0.8` numai în arborele dependenței `pacote@21.5.1`. Această versiune aduce și o versiune corectată de `minimatch` pentru cele două utilizări ale `glob`. Elimină această excepție când Angular CLI oferă un lanț de dependențe corectat.
+
+Rămân două surse de avertizări în instrumentele de dezvoltare:
+
+- `tar@7.5.24` este folosit de `pacote` direct și prin `@npmcli/run-script` → `node-gyp`. Riscul apare la prelucrarea arhivelor de către aceste instrumente. `tar` 8 schimbă API-ul de fluxuri folosit de ambele pachete, așadar remedierea necesită versiuni ale acestora adaptate la API-ul nou. [Notele de versiune node-tar](https://github.com/isaacs/node-tar/blob/main/CHANGELOG.md#80)
+- `minimatch@10.2.6` rămâne în ramurile `pacote` → `npm-packlist` → `ignore-walk` și `pacote` → `sigstore` → `@sigstore/tuf` → `tuf-js` → `@tufjs/models`. Expunerea ține de potrivirea tiparelor în fișierele pachetelor și în metadatele de delegare TUF. Remedierea necesită versiuni ale acestor dependențe care declară suport pentru `minimatch` corectat. [Amplificarea tiparelor](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [Potrivirea incorectă a valorilor escape](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+
+Reevaluează ambele ramuri la următoarea actualizare Angular CLI. Aceste pachete fac parte din instrumentele Node.js de dezvoltare și nu rulează în aplicația din browser.

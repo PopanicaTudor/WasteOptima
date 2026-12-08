@@ -1,0 +1,30 @@
+:host {
+  --workspace-gutter: clamp(1.15rem, 3vw, 2.5rem);
+  display: grid;
+  grid-template: 'sidebar header' auto 'sidebar main' 1fr / 16rem minmax(0, 1fr);
+  min-block-size: 100dvh;
+}
+
+app-header { grid-area: header; }
+app-sidebar { grid-area: sidebar; }
+main { grid-area: main; min-inline-size: 0; padding: 2rem var(--workspace-gutter) 3rem; }
+.workspace { container: workspace / inline-size; max-inline-size: 95rem; margin-inline: auto; }
+
+.skip-link {
+  position: fixed;
+  inset: 0.6rem auto auto 0.6rem;
+  z-index: 1;
+  padding: 0.6rem 0.85rem;
+  transform: translateY(calc(-100% - 1rem));
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--accent-strong);
+
+  &:focus { transform: none; }
+}
+
+@media (max-width: 51.99rem) {
+  :host { grid-template: 'header' auto 'sidebar' auto 'main' 1fr / minmax(0, 1fr); }
+  app-sidebar:not(.navigation-open) { display: none; }
+  main { padding-block-start: 1.4rem; }
+}
