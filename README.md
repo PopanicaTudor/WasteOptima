@@ -60,3 +60,32 @@ Telemetria și operațiunile de colectare sunt simulate software.
 ## Stadiul proiectului
 
 Proiect în dezvoltare. Instrucțiunile de instalare, configurare și rulare vor fi completate pe parcursul implementării.
+
+## Pornirea backendului
+
+Configurează fișierul `.env` din rădăcina proiectului după modelul `.env.example`. Dacă fișierul există deja, folosește configurația locală. Păstrează fișierul cu datele de conectare în afara Git.
+
+- `DATABASE_URL` conține adresa PostgreSQL a serviciului Supabase Session pooler, pe portul `5432`, cu parametrul `sslmode=require` pentru TLS.
+- `FLASK_HOST` și `FLASK_PORT` stabilesc adresa și portul la rularea locală. Docker Compose publică backendul pe `127.0.0.1:5000`.
+- `FLASK_DEBUG=0` dezactivează modul de depanare, care este implicit oprit.
+
+Rulează comenzile de configurare și pornire din rădăcina proiectului.
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+```
+
+Verifică endpointul de stare.
+
+```powershell
+curl.exe -i http://127.0.0.1:5000/api/v1/health
+```
+
+Răspunsul `200` cu `database: connected` confirmă conexiunea la PostgreSQL. Răspunsul `503` cu `database: disconnected` indică o conexiune indisponibilă.
+
+Oprește serviciul când ai terminat.
+
+```powershell
+docker compose down
+```
