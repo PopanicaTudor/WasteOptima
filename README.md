@@ -131,7 +131,7 @@ npm ci
 npm start
 ```
 
-Deschide aplicația la [http://127.0.0.1:4200](http://127.0.0.1:4200). Serverul de dezvoltare rulează independent de Docker Compose. Configurarea Firebase este descrisă mai jos. Integrările cu ArcGIS și API-ul Flask sunt planificate pentru sarcini ulterioare.
+Deschide aplicația la [http://127.0.0.1:4200](http://127.0.0.1:4200). Serverul de dezvoltare rulează independent de Docker Compose. Configurarea Firebase este descrisă mai jos. Hărțile ArcGIS folosesc configurarea de mai jos. Straturile operaționale și integrarea API-ului Flask sunt planificate pentru sarcini ulterioare.
 
 | Rută | Pagină |
 |---|---|
@@ -196,3 +196,26 @@ npm run smoke:firebase -- --email-password
 ```
 
 PostgreSQL rămâne baza de date persistentă și sursa de adevăr. Firebase RTDB va distribui starea operațională către Angular, Firebase Auth furnizează autentificarea utilizatorilor, iar RabbitMQ transportă telemetria și comenzile.
+
+## Hărțile ArcGIS și resursele GIS locale
+
+Dashboardul operațional și Analiza urbană folosesc componenta comună `GisMap`. Proiectul fixează `@arcgis/core`, `@arcgis/map-components` și `@arcgis/common-components` la `5.1.27`, iar `@esri/calcite-components` la `5.1.2`. Hărțile 2D și controalele de zoom folosesc componentele web `arcgis-map` și `arcgis-zoom`. Codul ArcGIS se încarcă la accesarea unei rute cu hartă, iar instanța hărții se eliberează la ieșirea din rută.
+
+Aplicația servește local stilurile, fonturile, traducerile și fișierele worker din SDK. Harta de bază necesită internet și suport WebGL. Folosește dalele OpenStreetMap de la `https://tile.openstreetmap.org/{z}/{x}/{y}.png` prin `WebTileLayer`, cu atribuirea vizibilă și cache-ul normal al browserului. [Politica de utilizare a dalelor](https://operations.osmfoundation.org/policies/tiles/)
+
+Pentru a pregăti resursele locale, rulează comenzile din `frontend/` dacă ai acces autorizat la seturile sursă descrise în [catalogul GIS](data/README.md).
+
+```powershell
+npm ci
+npm run prepare:gis
+npm start
+```
+
+`prepare:gis` validează și pregătește numai fișierele GeoJSON selectate în `frontend/src/gis-local/` și extrage limitele poligonului Sectorului 6. Serverul de dezvoltare folosește centrul acestor limite, la zoom `13`. Când resursele locale lipsesc și în buildul de producție, harta pornește de la centrul aproximativ `[26.020, 44.443]` în ordinea longitudine, latitudine. Poți rula `npm start` direct pentru harta de bază. Datele GIS locale sunt excluse din Git și din buildul de producție. Configurarea locală Firebase rămâne disponibilă în ambele builduri.
+
+```powershell
+npm run build
+npm test -- --watch=false
+```
+
+T08 pregătește harta de bază și fișierele de dezvoltare. Afișarea platformelor și a celorlalte straturi operaționale începe în T13 și în sarcinile ulterioare.

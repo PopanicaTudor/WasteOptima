@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { EmptyState } from '../../shared/components/empty-state/empty-state';
 import { Icon } from '../../shared/components/icon/icon';
-import { MapPlaceholder } from '../../shared/components/map-placeholder/map-placeholder';
+import { GisMap } from '../../shared/components/gis-map/gis-map';
 import { MetricCard } from '../../shared/components/metric-card/metric-card';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 
 @Component({
-  imports: [PageHeader, MetricCard, MapPlaceholder, EmptyState, Icon],
+  imports: [PageHeader, MetricCard, GisMap, EmptyState, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header title="Dashboard operațional"
@@ -23,7 +23,7 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
     </section>
 
     <div class="dashboard-grid">
-      <app-map-placeholder />
+      <app-gis-map />
       <section class="surface activity" aria-labelledby="recent-activity">
         <h2 class="panel-heading" id="recent-activity"><app-icon name="activity" />Activitate recentă</h2>
         <app-empty-state icon="history" title="Momentan nu există activitate"

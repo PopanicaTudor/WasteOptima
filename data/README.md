@@ -1,4 +1,4 @@
-﻿# GIS Data
+# GIS Data
 
 Acest director conține datele geografice și demografice utilizate de proiectul WasteOptima.
 
@@ -61,3 +61,26 @@ Populația atribuită platformelor reprezintă o estimare bazată pe distanța e
 Rezultatele prelucrării pot varia dacă datele sursă sunt actualizate.
 
 
+
+## Inventar GIS verificat pentru T08
+
+Coordonatele de mai jos sunt în ordinea longitudine, latitudine. Limitele sunt afișate ca `[vest, sud, est, nord]`. GeoJSON folosește WGS 84 și ordinea CRS84. Fișierele procesate declară explicit `OGC:CRS84`, iar limita brută folosește convenția GeoJSON implicită.
+
+| Resursă | Tip, număr și sistem de coordonate | Limite geografice | Atribute și utilizare ulterioară |
+|---|---|---|---|
+| `raw/sector6_boundary.geojson` | 1 `Polygon` și 1 `Point`, WGS 84 | `[25.966674, 44.406118, 26.073307, 44.479676]` | `@id`, `name`, `boundary`, `admin_level`. Pregătirea păstrează poligonul pentru centru și viitorul strat de limite. |
+| `raw/collection_platforms.kml` | 667 marcaje `Point`, WGS 84 | `[25.988510, 44.415800, 26.060239, 44.463855]` | Sursa municipală cu numele și coordonatele amplasamentelor de referință. Preprocesarea atribuie ulterior `platform_id`. |
+| `processed/collection_platforms.geojson` | 667 `Point`, CRS84 | `[25.988510, 44.415800, 26.060239, 44.463855]` | `platform_id` unic, `name`, `nearest_node`, `routing_node`, distanțe la rețeaua rutieră. Referință pentru asocierea cu graful. |
+| `processed/collection_platforms_population.geojson` | 667 `Point`, CRS84 | `[25.988510, 44.415800, 26.060239, 44.463855]` | Aceiași identificatori, plus `estimated_served_population` și `assigned_population_cells`. Candidat pentru afișarea locală ulterioară a amplasamentelor. |
+| `processed/population_cells.geojson` | 3.374 `Point`, CRS84 | `[25.966932, 44.406640, 26.073019, 44.479199]` | `population`, `platform_id` de asociere, `distance_to_platform_m`. Punctele marchează centrele celulelor cu populație pozitivă. Pentru un `FeatureLayer` din memorie va fi necesar un ID distinct pentru fiecare celulă. |
+| `processed/sector6_roads.geojson` | 7.297 `LineString`, CRS84 | `[25.960958, 44.402074, 26.079447, 44.482279]` | Cheie compusă unică `u`, `v`, `key`; `length`, `oneway`, `speed_kph`, `travel_time`. Geometrii pentru vizualizare ulterioară. |
+| `processed/sector6_roads.graphml` | Graf orientat, 3.414 noduri și 7.297 arce, EPSG:4326 | `[25.960958, 44.402074, 26.079447, 44.482188]` | Graful complet folosește ID-uri de nod OSM și atribute de distanță, sens și timp. |
+| `processed/sector6_roads_routable.graphml` | Graf orientat, 3.308 noduri și 7.170 arce, EPSG:4326 | `[25.961070, 44.402074, 26.079447, 44.482188]` | Componenta tare conexă se păstrează pentru rutare în Python. |
+| `raw/ghs_population_2025_100m.tif` | Raster cu o bandă, 10.000 × 10.000, 100 m, ESRI:54009 | `[23.484785, 41.894152, 39.540750, 51.213953]` | Rasterul sursă GHS-POP pentru 2025. |
+| `processed/sector6_population.tif` | Raster cu o bandă, 87 × 82, 100 m, ESRI:54009 | `[25.956715, 44.405262, 26.084841, 44.480577]` | 4.130 celule valide, dintre care 3.374 pozitive. Total estimat **377.120,93**, în concordanță cu totalul alocărilor. |
+
+Cele 3.414 noduri și 7.297 arce din valorile de referință descriu graful complet. Varianta rutabilă este mai mică. Cele 4.130 celule valide includ 756 celule cu valoarea zero, omise din GeoJSON-ul de puncte. Valorile GHS-POP sunt estimări de populație pentru 2025. Setul municipal enumeră amplasamente de referință, fără confirmarea stării operaționale.
+
+`npm run prepare:gis` din `frontend/` selectează limita poligonală, platformele îmbogățite, punctele de populație și drumurile GeoJSON. Scriptul verifică tipurile și coordonatele din zona Bucureștiului, elimină metadatele imbricate din copii și scrie rezultatul în `frontend/src/gis-local/`, fără a modifica sursele. Formatele GraphML, KML și GeoTIFF rămân în `data/`. Copiile GeoJSON sunt potrivite pentru evaluarea unui `GeoJSONLayer` local. La construirea unui `FeatureLayer` din memorie, definește un ID unic și câmpuri scalare pentru fiecare strat.
+
+Drepturile de redistribuire ale datelor municipale rămân neconfirmate. Păstrează copiile pentru dezvoltare locală autorizată. Respectă atribuirea OpenStreetMap și GHS-POP indicată mai sus când folosești straturile derivate.

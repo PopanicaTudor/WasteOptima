@@ -37,6 +37,7 @@ credentials/
 # GIS datasets - kept locally until reviewed
 /data/raw/
 /data/processed/
+/frontend/src/gis-local/
 *.tif
 *.tiff
 *.gpkg

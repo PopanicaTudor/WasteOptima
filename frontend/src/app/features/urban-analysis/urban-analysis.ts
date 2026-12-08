@@ -1,16 +1,16 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { MapPlaceholder } from '../../shared/components/map-placeholder/map-placeholder';
+import { GisMap } from '../../shared/components/gis-map/gis-map';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 
 @Component({
-  imports: [PageHeader, MapPlaceholder],
+  imports: [PageHeader, GisMap],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header title="Analiză urbană"
       description="Analizele GIS planificate vor evalua acoperirea serviciului de colectare în Sectorul 6." />
 
     <div class="analysis-grid">
-      <app-map-placeholder />
+      <app-gis-map />
       <section class="surface" aria-labelledby="planned-analyses">
         <h2 class="panel-heading" id="planned-analyses">Analize planificate</h2>
         <dl>
