@@ -28,6 +28,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "firebase.local.json",
+                "input": "src/environments",
+                "output": "config"
               }
             ],
             "styles": [
