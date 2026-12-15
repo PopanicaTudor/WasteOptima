@@ -1,0 +1,12 @@
+# Folosește împreună cu docker-compose.yml după autorizarea tranziției Flask.
+services:
+  backend:
+    environment:
+      DATABASE_URL: "${WASTEOPTIMA_RUNTIME_DATABASE_URL:?Set the private runtime connection}"
+    volumes:
+      - type: bind
+        source: "${WASTEOPTIMA_SUPABASE_CA_FILE:?Set the verified local CA path}"
+        target: /run/wasteoptima/tls/prod-ca-2021.crt
+        read_only: true
+        bind:
+          create_host_path: false

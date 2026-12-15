@@ -1,0 +1,15 @@
+{
+  "environment_catalog_groups": ["database_access", "membership"],
+  "roles": ["wasteoptima_app", "wasteoptima_migrator", "wasteoptima_owner"],
+  "api_roles": ["anon", "authenticated", "authenticator", "service_role"],
+  "protected_schemas": ["auth", "public", "realtime", "storage", "vault"],
+  "runtime_reads": [
+    "collection_platform",
+    "gis_artifact",
+    "gis_dataset_version",
+    "population_cell",
+    "waste_fraction"
+  ],
+  "database_privileges": {"connect": true, "create": false, "temp": true},
+  "public_schema_privileges": {"usage": true, "create": false}
+}

@@ -1,0 +1,6 @@
+FROM python:3.14-slim
+WORKDIR /workspace
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 postgresql-client-17 && rm -rf /var/lib/apt/lists/*
+COPY backend/requirements.txt requirements-gis.txt /tmp/wasteoptima/
+RUN python -m pip install --no-cache-dir -r /tmp/wasteoptima/requirements.txt -r /tmp/wasteoptima/requirements-gis.txt pyproj==3.8.0
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PROJ_NETWORK=OFF
