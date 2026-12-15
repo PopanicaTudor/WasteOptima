@@ -1,0 +1,84 @@
+{
+  "0": {
+    "groups": {
+      "database_access": "3a4313728bb66ac06ca0faa19cc02df1cdba6775b5982e9359ffc63f0fb6ad05",
+      "default_grants": "1d340a9c38e2d43e88a9f6671d6e9bd2065dda51f2c5b872b7449e9b931a29b5",
+      "membership": "f108d2a98a2f993de7f4f0972087ce4065d03162922734d40d10471962a860be",
+      "namespace_objects": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "roles": "0bc4de0862dda1ac8d48723a802d4c1bfc00eff0fdb3de58206484a0e62bb32a",
+      "schema": "76038614b8cf34cbafe4b8a37c9d98dabc246e52203f9b490c53b94275bcab42"
+    },
+    "objects": {}
+  },
+  "1": {
+    "groups": {
+      "database_access": "3a4313728bb66ac06ca0faa19cc02df1cdba6775b5982e9359ffc63f0fb6ad05",
+      "default_grants": "1d340a9c38e2d43e88a9f6671d6e9bd2065dda51f2c5b872b7449e9b931a29b5",
+      "membership": "f108d2a98a2f993de7f4f0972087ce4065d03162922734d40d10471962a860be",
+      "namespace_objects": "ee759d00d80fac6887a5148ee2cf6abcae9a9f6f998460122e600d35faf1535d",
+      "roles": "0bc4de0862dda1ac8d48723a802d4c1bfc00eff0fdb3de58206484a0e62bb32a",
+      "schema": "76038614b8cf34cbafe4b8a37c9d98dabc246e52203f9b490c53b94275bcab42"
+    },
+    "objects": {
+      "collection_platform": "dabb488f1bc5c715b26eacddb12be7983c3cb7ede0e60df1d9e3ae71e5891086",
+      "gis_artifact": "c0d8652fea97c37507bd794306fbf010412c9041e3e9dad315476da3207be9d4",
+      "gis_dataset_version": "f73a668b644e885849b4f3b385365fdc76068d9215747beec296004ea3ebf30a",
+      "population_cell": "1711834e7a2933ba51dca48975d48827ec57f97701c1e9c9876f16714507126d",
+      "schema_migration": "9ef7dd09bd3c4ec4d227480361de4d4156b75aabed57df5796e962f511d98ef9"
+    }
+  },
+  "2": {
+    "groups": {
+      "database_access": "3a4313728bb66ac06ca0faa19cc02df1cdba6775b5982e9359ffc63f0fb6ad05",
+      "default_grants": "1d340a9c38e2d43e88a9f6671d6e9bd2065dda51f2c5b872b7449e9b931a29b5",
+      "membership": "f108d2a98a2f993de7f4f0972087ce4065d03162922734d40d10471962a860be",
+      "namespace_objects": "26aa0ec290fbef3d25714beef778e011bc2978e81b6bdd9416407149c502bf73",
+      "roles": "0bc4de0862dda1ac8d48723a802d4c1bfc00eff0fdb3de58206484a0e62bb32a",
+      "schema": "76038614b8cf34cbafe4b8a37c9d98dabc246e52203f9b490c53b94275bcab42"
+    },
+    "objects": {
+      "collection_platform": "78320b4e87acb0342cb70020c14e39e87fa941204d8ebb20052bac473be51a33",
+      "container": "e0993058057d7805ddb6731df5a86bb6372346d009e222f48ce0b3695db0bba5",
+      "disposal_point": "d5518d0eefd0008fc8b7341b9078acf67ab4dd02a7ee6ee36aa88a6660a2a59a",
+      "gis_artifact": "c0d8652fea97c37507bd794306fbf010412c9041e3e9dad315476da3207be9d4",
+      "gis_dataset_version": "e8e449fb36ba9643cc57a59c50497b9047d52b8d292fc0595a3d2b2ee7f231d2",
+      "population_assignment": "a6e8c9f2b842dd5ba596dabf532b96886e537fdaed202ed93a2f5c3b03b3a0b9",
+      "population_cell": "01247ea131213de007d73c312e9bfb574ab0bc533b7640934390698fa3eee88a",
+      "run_platform": "2872d02728f4d7687afafea9775bfa45eef0c61ec4e5a03f2afa306d6367e751",
+      "schema_migration": "9ef7dd09bd3c4ec4d227480361de4d4156b75aabed57df5796e962f511d98ef9",
+      "simulation_run": "1a8b8c369b13ca29eca08896d29482cd9a1c2ac0edcb80983a90617f1fbe561e",
+      "simulation_scenario": "c522adce575ea92a1b6291eb57e0d2a0c70d90cecc5333d357642ee98734f570",
+      "vehicle": "19b03800729ae2a7806a3abc399799b6df3a38f96c6194e3c6fb418c044b5909",
+      "waste_fraction": "d9be529368e08ee31668009676b194754d917f3128d0961758a1b9b6229f487f"
+    }
+  },
+  "3": {
+    "groups": {
+      "database_access": "3a4313728bb66ac06ca0faa19cc02df1cdba6775b5982e9359ffc63f0fb6ad05",
+      "default_grants": "1d340a9c38e2d43e88a9f6671d6e9bd2065dda51f2c5b872b7449e9b931a29b5",
+      "membership": "f108d2a98a2f993de7f4f0972087ce4065d03162922734d40d10471962a860be",
+      "namespace_objects": "f75823a6a855b5dec2716878ea862cd6cd83aff678016b8f8ef04e38e989c101",
+      "roles": "0bc4de0862dda1ac8d48723a802d4c1bfc00eff0fdb3de58206484a0e62bb32a",
+      "schema": "76038614b8cf34cbafe4b8a37c9d98dabc246e52203f9b490c53b94275bcab42"
+    },
+    "objects": {
+      "collection_operation": "a4e4148f0e775bf2bea7a1a380c024a1ba1cbb8faeea2dfa377c7ca9a630bc73",
+      "collection_platform": "78320b4e87acb0342cb70020c14e39e87fa941204d8ebb20052bac473be51a33",
+      "collection_request": "6d0d1edc51934623bb0e62ea41ebc41682248737926081f34307bcd558459a1f",
+      "container": "57a6c416bec222faa5e2fcd1d2b9488edff44e6cded02e1810fd5088c7909235",
+      "disposal_point": "56d58c4246d56d11efbacfade682c97abf1bbebc996d5569a2237e9027992ef3",
+      "gis_artifact": "c0d8652fea97c37507bd794306fbf010412c9041e3e9dad315476da3207be9d4",
+      "gis_dataset_version": "e8e449fb36ba9643cc57a59c50497b9047d52b8d292fc0595a3d2b2ee7f231d2",
+      "population_assignment": "a6e8c9f2b842dd5ba596dabf532b96886e537fdaed202ed93a2f5c3b03b3a0b9",
+      "population_cell": "01247ea131213de007d73c312e9bfb574ab0bc533b7640934390698fa3eee88a",
+      "route": "842d487022916a66aa4c35526c48ddc440a9d843932f8aa64ee54d8d755a470a",
+      "route_stop": "12df06a721114cbd476207ccaa461ad376dbcfe6310c086e4b57a15391537106",
+      "run_platform": "2872d02728f4d7687afafea9775bfa45eef0c61ec4e5a03f2afa306d6367e751",
+      "schema_migration": "9ef7dd09bd3c4ec4d227480361de4d4156b75aabed57df5796e962f511d98ef9",
+      "simulation_run": "1a8b8c369b13ca29eca08896d29482cd9a1c2ac0edcb80983a90617f1fbe561e",
+      "simulation_scenario": "c522adce575ea92a1b6291eb57e0d2a0c70d90cecc5333d357642ee98734f570",
+      "vehicle": "b76641523d999ecf77489333b098d5fb7a76807a4083eb6f808e5be24073ed73",
+      "waste_fraction": "d9be529368e08ee31668009676b194754d917f3128d0961758a1b9b6229f487f"
+    }
+  }
+}

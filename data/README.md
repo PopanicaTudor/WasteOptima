@@ -4,7 +4,7 @@ Acest director conține datele geografice și demografice utilizate de proiectul
 
 ## Surse
 
-- Primăria Sectorului 6 – amplasamentele platformelor de colectare.
+- Primăria Sectorului 6 – amplasamentele platformelor de colectare, publicate pe o hartă Google My Maps accesibilă public.
 
 - OpenStreetMap – limite administrative și rețea rutieră.
 
@@ -52,9 +52,9 @@ După pregătirea datelor brute, se instalează dependențele Python din `requir
 
 - [European Commission, Joint Research Centre – GHSL](https://human-settlement.emergency.copernicus.eu/GHSLhowToCite.php)
 
-- Amplasamentele platformelor provin din harta publicată de Primăria Sectorului 6.
+- Datele municipale sunt folosite în scop academic. Proprietarul proiectului a aprobat stocarea privată a datelor de referință în PostgreSQL găzduit. Nu a fost identificată o licență municipală explicită de redistribuire. Aprobarea proprietarului proiectului privește stocarea privată și nu reprezintă o permisiune formală din partea Primăriei.
 
-Datele brute și procesate sunt păstrate local până la clarificarea condițiilor de redistribuire.
+Fișierele brute și procesate, manifestul aprobat și backupurile rămân în afara Git.
 
 Populația atribuită platformelor reprezintă o estimare bazată pe distanța euclidiană, nu o măsurătoare a utilizării efective a infrastructurii.
 
@@ -83,4 +83,41 @@ Cele 3.414 noduri și 7.297 arce din valorile de referință descriu graful comp
 
 `npm run prepare:gis` din `frontend/` selectează limita poligonală, platformele îmbogățite, punctele de populație și drumurile GeoJSON. Scriptul verifică tipurile și coordonatele din zona Bucureștiului, elimină metadatele imbricate din copii și scrie rezultatul în `frontend/src/gis-local/`, fără a modifica sursele. Formatele GraphML, KML și GeoTIFF rămân în `data/`. Copiile GeoJSON sunt potrivite pentru evaluarea unui `GeoJSONLayer` local. La construirea unui `FeatureLayer` din memorie, definește un ID unic și câmpuri scalare pentru fiecare strat.
 
-Drepturile de redistribuire ale datelor municipale rămân neconfirmate. Păstrează copiile pentru dezvoltare locală autorizată. Respectă atribuirea OpenStreetMap și GHS-POP indicată mai sus când folosești straturile derivate.
+Drepturile de redistribuire ale datelor municipale rămân neconfirmate. Păstrează copiile în mediile private aprobate. Respectă atribuirea OpenStreetMap și GHS-POP indicată mai sus când folosești straturile derivate.
+
+## Inventarul manifestului T09
+
+| Rol | Artefact | Cerință în manifestul v1 |
+|---|---|---|
+| `boundary` | `raw/sector6_boundary.geojson` | Obligatoriu pentru validarea limitelor |
+| `platforms` | `processed/collection_platforms.geojson` | Obligatoriu pentru înregistrările de referință |
+| `platforms_enriched` | `processed/collection_platforms_population.geojson` | Obligatoriu pentru reconcilierea alocărilor baseline |
+| `population_cells` | `processed/population_cells.geojson` | Obligatoriu pentru celulele pozitive |
+| `population_clip` | `processed/sector6_population.tif` | Obligatoriu pentru verificarea pixelilor |
+| `roads` | `processed/sector6_roads.geojson` | Obligatoriu pentru concordanța muchiilor și utilizarea GIS |
+| `graph_full` | `processed/sector6_roads.graphml` | Obligatoriu pentru verificarea nodului apropiat |
+| `graph_routable` | `processed/sector6_roads_routable.graphml` | Obligatoriu pentru validare și rutarea ulterioară |
+| `platforms_source` | `raw/collection_platforms.kml` | Opțional pentru auditul provenienței |
+| `population_source` | `raw/ghs_population_2025_100m.tif` | Opțional dacă metadatele grilei sursă sunt deja verificate |
+
+Un artefact opțional inclus într-un manifest aprobat trebuie să fie disponibil
+și să aibă octeții aprobați. Lipsa originalului poate fi acceptată la
+construirea unui candidat separat folosind grila verificată. Valorile GeoJSON
+folosesc WGS84 în ordinea longitudine, latitudine. GeoTIFF-ul local este
+ESRI:54009 și are pixeli de 100 m. ID-ul celulei folosește rândul și coloana
+grilei sursă. Grila locală verificată are 10.000 × 10.000 pixeli, transformarea
+afină `[100, 0, 1959000, 0, -100, 6000000]`, NoData sursă `-200` și
+offsetul decupajului de 7.162 rânduri și 1.511 coloane, cu NoData `-9999`.
+
+Manifestul v1 al versiunii `sector6-reference-2026-12` indexează zece artefacte.
+Validarea locală și verificarea datelor publicate au confirmat 667 platforme, 3.374 celule pozitive și
+377120.929603027188 populație estimată după cuantizare. Sunt 546 platforme
+care primesc populație de referință și 121 fără populație alocată. Există
+12 platforme cu nodul apropiat în afara componentei rutabile și patru la peste
+100 m de un segment rutabil. Toate nodurile de rutare folosite există.
+Aceste observații descriu setul local și nu sunt praguri universale de import.
+Identitatea și versiunea produsului demografic provin din catalogul proiectului.
+Metadatele interne GeoTIFF confirmă grila. Pentru verificare locală și aprobare
+vezi [ghidul bazei de date](../database/README.md#validare-și-import-gis).
+Reimportul găzduit și restaurarea backupului real au păstrat identitatea
+setului și amprentele canonice ale platformelor și celulelor.

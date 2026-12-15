@@ -1,0 +1,14 @@
+[
+  {
+    "filename": "0001_gis_reference.sql",
+    "sha256": "580ae14eca9d4c2827db1da49326985e46cc209247c31001c30a6218985cfaa1"
+  },
+  {
+    "filename": "0002_simulation_core.sql",
+    "sha256": "1d6f137c81c997753b0290536934268b7c7980b68425e0c47b073841fb64d7d9"
+  },
+  {
+    "filename": "0003_collection_operations.sql",
+    "sha256": "cd25adfa04dfebfd8e0d86f9d3f94a48910b22684ccfd8c23de42a94d7fde6fc"
+  }
+]

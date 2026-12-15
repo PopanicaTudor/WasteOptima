@@ -32,7 +32,7 @@ Proiectul este realizat în cadrul disciplinei Integrarea Sistemelor Informatice
 
 ## Surse de date
 
-- Primăria Sectorului 6 – amplasamentele platformelor de colectare.
+- Harta publică Google My Maps a Primăriei Sectorului 6 – amplasamentele platformelor de colectare.
 - OpenStreetMap – limite administrative și rețea rutieră.
 - Copernicus GHS-POP – distribuția estimată a populației.
 
@@ -59,24 +59,21 @@ Telemetria și operațiunile de colectare sunt simulate software.
 
 ## Stadiul proiectului
 
-Proiect în dezvoltare. Instrucțiunile de instalare, configurare și rulare vor fi completate pe parcursul implementării.
+T09 a livrat schema PostgreSQL, migrațiile, importul GIS verificabil și integrarea Flask cu rolul restricționat. Publicarea găzduită, reimportul idempotent și restaurarea backupului real au fost validate. Simularea și fluxurile operaționale rămân sarcini ulterioare.
 
-## Pornirea backendului
+## Pornirea backendului și a serviciului RabbitMQ
 
-Configurează fișierul `.env` din rădăcina proiectului după modelul `.env.example`. Dacă fișierul există deja, folosește configurația locală. Păstrează fișierul cu datele de conectare în afara Git.
+Pornește Docker Desktop. În `.env` din rădăcina proiectului păstrează configurația locală RabbitMQ și lasă `DATABASE_URL` gol. Profilul privat `deployment/runtime.env` din directorul vecin `WasteOptima-local` configurează conexiunea Flask cu `wasteoptima_app` și CA-ul pentru TLS. Păstrează ambele fișiere în afara Git.
 
-- `DATABASE_URL` conține adresa PostgreSQL a serviciului Supabase Session pooler, pe portul `5432`, cu parametrul `sslmode=require` pentru TLS.
-- `FLASK_HOST` și `FLASK_PORT` stabilesc adresa și portul la rularea locală. Docker Compose publică backendul pe `127.0.0.1:5000`.
-- `FLASK_DEBUG=0` dezactivează modul de depanare, care este implicit oprit.
-
-Rulează comenzile de configurare și pornire din rădăcina proiectului.
+Din rădăcina proiectului, rulează scriptul într-o sesiune PowerShell fără variabile care suprascriu configurația.
 
 ```powershell
-docker compose config --quiet
-docker compose up --build -d
+& .\scripts\start-wasteoptima.ps1
 ```
 
-Verifică endpointul de stare.
+Scriptul așteaptă pornirea serviciilor și confirmă starea RabbitMQ, identitatea SQL și ambele legături TLS din containerul Flask. Pentru validarea offline a profilului adaugă `-ValidateOnly`. Pentru alt director privat folosește `-PrivateDirectory '<CALEA DIRECTORULUI PRIVAT>'`. Vezi [procedura de operare](docs/t09-hosted-deployment.md#pornire-și-oprire).
+
+Flask este publicat pe `127.0.0.1:5000`. Pentru a verifica separat endpointul de stare, rulează comanda de mai jos.
 
 ```powershell
 curl.exe -i http://127.0.0.1:5000/api/v1/health
@@ -84,22 +81,17 @@ curl.exe -i http://127.0.0.1:5000/api/v1/health
 
 Răspunsul `200` cu `database: connected` confirmă conexiunea la PostgreSQL. Răspunsul `503` cu `database: disconnected` indică o conexiune indisponibilă.
 
-Oprește serviciul când ai terminat.
+Oprește serviciile din rădăcina proiectului. Comanda păstrează containerele și volumul persistent RabbitMQ.
 
 ```powershell
-docker compose down
+docker compose --project-directory . --env-file .env -f docker-compose.yml stop backend rabbitmq
 ```
 
 ## Pornirea RabbitMQ și verificarea mesageriei
 
 Docker Compose folosește imaginea oficială `rabbitmq:4.3.8-management`, cu pluginurile de management și MQTT activate la pornire. Configurează `RABBITMQ_DEFAULT_USER` cu un utilizator local diferit de `guest` și setează o parolă proprie în `RABBITMQ_DEFAULT_PASS`, în fișierul `.env` din rădăcina proiectului. Aceste valori inițializează contul la prima pornire cu un volum gol. Un volum existent păstrează conturile și parolele deja configurate.
 
-Pornește backendul și RabbitMQ din rădăcina proiectului.
-
-```powershell
-docker compose config --quiet
-docker compose up -d --wait --wait-timeout 90
-```
+Pornește serviciile cu scriptul din secțiunea anterioară.
 
 Pe calculatorul gazdă, folosește `RABBITMQ_HOST=127.0.0.1` sau `localhost`. Clienții din rețeaua Docker Compose folosesc numele serviciului `rabbitmq` și porturile interne. Porturile publicate implicit sunt `5672` pentru AMQP 0-9-1, `1883` pentru MQTT și `15672` pentru interfața de administrare. Deschide [interfața RabbitMQ](http://127.0.0.1:15672) și autentifică-te cu utilizatorul și parola din `.env`. Porturile sunt publicate doar pe `127.0.0.1`. Porturile MQTT și AMQP folosesc conexiuni fără TLS și sunt destinate exclusiv dezvoltării locale.
 
@@ -113,13 +105,7 @@ python -m venv .\tmp\messaging-venv
 
 Testul verifică ambele direcții de comunicare. Pluginul MQTT folosește exchange-ul `amq.topic` și traduce topicul `wasteoptima/tests/<id>/telemetry` în cheia de rutare AMQP `wasteoptima.tests.<id>.telemetry`. La publicarea din AMQP către MQTT, traducerea se aplică în sens invers.
 
-Oprește serviciile când ai terminat.
-
-```powershell
-docker compose down
-```
-
-Comanda păstrează volumul `rabbitmq_data`. Ștergerea volumului elimină starea brokerului, inclusiv conturile, permisiunile, cozile și mesajele persistente. La următoarea pornire cu un volum gol, contul implicit este creat din valorile curente din `.env`.
+Oprirea serviciilor păstrează volumul `rabbitmq_data`. Ștergerea volumului elimină starea brokerului, inclusiv conturile, permisiunile, cozile și mesajele persistente. La următoarea pornire cu un volum gol, contul implicit este creat din valorile curente din `.env`.
 
 ## Pornirea frontendului Angular
 
@@ -167,7 +153,7 @@ Reevaluează ambele ramuri la următoarea actualizare Angular CLI. Aceste pachet
 
 ## Configurarea Firebase
 
-1. În Firebase Console, deschide proiectul `wasteoptima-tnt` și verifică înregistrarea aplicației Web în setările proiectului.
+1. În Firebase Console, deschide proiectul Firebase configurat pentru mediul tău și verifică înregistrarea aplicației Web în setările proiectului.
 2. În **Authentication → Sign-in method**, activează **Email/Password** și păstrează autentificarea anonimă dezactivată.
 3. În **Realtime Database**, folosește instanța din `europe-west1` și pornește în modul blocat. Fișierul `firebase/database.rules.json` documentează regulile inițiale, cu citirea și scrierea interzise. Regulile din depozit nu se publică automat.
 4. În `frontend/`, dacă fișierul local lipsește, copiază `src/environments/firebase.example.json` în `src/environments/firebase.local.json`. Completează valorile cu setările aplicației Web din Firebase Console, inclusiv `databaseURL` din Realtime Database, apoi pornește `npm start`.
@@ -219,3 +205,12 @@ npm test -- --watch=false
 ```
 
 T08 pregătește harta de bază și fișierele de dezvoltare. Afișarea platformelor și a celorlalte straturi operaționale începe în T13 și în sarcinile ulterioare.
+
+## PostgreSQL și importul GIS în T09
+
+Schema privată `wasteoptima` are 17 tabele pe Supabase PostgreSQL 17.12. Cele trei migrații aprobate sunt aplicate. Importul tranzacțional verifică manifestul și datele persistate, iar reimportul aceleiași versiuni returnează același UUID. Restaurarea backupului real a fost verificată într-o instanță izolată.
+
+- [Modelul fizic și responsabilitățile tabelelor](docs/t09-database-design.md)
+- [Comenzile de migrare, validare și import local](database/README.md)
+- [Proveniența, artefactele și limitele GIS](data/README.md)
+- [Operarea găzduită, backupul și rezultatele validării](docs/t09-hosted-deployment.md)
