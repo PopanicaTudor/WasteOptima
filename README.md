@@ -256,3 +256,82 @@ Migrația `0004_rest_api_reads.sql` adaugă doar `SELECT` pentru
 `wasteoptima_app` pe `simulation_run`, `run_platform`, `container`,
 `vehicle` și `route`. Aplicarea la Supabase rămâne o operațiune separată,
 după aprobarea proprietarului. [Verificarea și aplicarea migrației T10](docs/t09-hosted-deployment.md#activarea-api-ului-t10)
+
+## Simulator MQTT (T11)
+
+Pornește backendul și RabbitMQ conform [instrucțiunilor de pornire](#pornirea-backendului-și-a-serviciului-rabbitmq).
+Simulatorul cere platformele reale din `GET /api/v1/gis/platforms`.
+Selectează reproductibil, cu seed, dintr-o singură versiune GIS. Sunt
+eligibile platformele care au nod apropiat în componenta rutabilă și un
+nod de rutare valid. Fiecare platformă activă are câte un container pentru
+plastic și metal, hârtie și carton, biodegradabil și rezidual. Vehiculele
+au fracții compatibile și rămân la platformele reale inițiale, în starea
+`idle`, până la integrarea comenzilor.
+
+Din rădăcina proiectului, folosește mediul de mesagerie existent sau creează-l
+cu comenzile de mai jos. Simulatorul preia gazda, portul MQTT și datele de
+autentificare RabbitMQ din `.env`.
+
+```powershell
+python -m venv .\tmp\messaging-venv
+$python = '.\tmp\messaging-venv\Scripts\python.exe'
+& $python -m pip install -r requirements-messaging.txt
+
+# Demonstrație cu 10 platforme, 40 de containere și trei cicluri a câte 5 secunde.
+& $python -m simulator --platforms 10 --smoke
+
+# Referință cu 62 de platforme, 248 de containere, cinci vehicule și prag de 80%.
+& $python -m simulator --platforms 62 --vehicles 5 --interval-seconds 5 --duration-seconds 60 --seed 42
+
+# Exemplu de capacitate și rată configurate pentru o fracție.
+& $python -m simulator --platforms 10 --smoke --capacity-ml BIODEGRADABLE=500000 --rate-ml-per-second BIODEGRADABLE=1000
+
+& $python -m unittest discover -s simulator/tests -v
+```
+
+Pragul se schimbă cu `--threshold-pct`, iar capacitatea comună a vehiculelor
+cu `--vehicle-capacity-ml` (implicit 8.000.000 ml). Pentru alt backend,
+setează `--api-base` la adresa care include prefixul `/api/v1`.
+Capacitățile și ratele implicite sunt valori simulate.
+
+| Fracție | Capacitate (ml) | Rată medie (ml/s) |
+|---|---:|---:|
+| `PLASTIC_METAL` | 1.100.000 | 650 |
+| `PAPER_CARDBOARD` | 1.100.000 | 450 |
+| `BIODEGRADABLE` | 660.000 | 900 |
+| `RESIDUAL` | 1.100.000 | 1.100 |
+
+Seed-ul controlează selecția, umplerea inițială și variația generării.
+Cantitatea care depășește capacitatea se acumulează separat. Atingerea
+pragului setează `threshold_reached`. Containerul continuă să acumuleze
+deșeuri până la capacitate, iar colectarea aparține sarcinilor ulterioare.
+Un ultim ciclu poate fi mai scurt dacă durata diferă de un multiplu al
+intervalului. `Ctrl+C` închide sesiunea MQTT.
+
+### Telemetrie și inițializare pentru T12
+
+- Topicurile sunt `wasteoptima/runs/{run_id}/containers/{container_id}/telemetry`
+  și `wasteoptima/runs/{run_id}/vehicles/{vehicle_id}/telemetry`.
+  RabbitMQ le livrează prin `amq.topic`, cu puncte în cheia AMQP.
+  Publicarea folosește QoS 1, `retain=false` și așteaptă confirmarea brokerului.
+  [Confirmarea publicării în Paho](https://eclipse.dev/paho/clients/python/docs/)
+- Mesajele JSON au `schema_version: 1`, UUID-uri pentru `message_id`,
+  `run_id` și entitate, `sequence` de la 1 pentru fiecare entitate,
+  `simulated_at` în UTC și `fraction`. Consumatorii pot folosi UUID-ul
+  mesajului și secvența pentru deduplicare și ordonare.
+- Containerele trimit `run_platform_id`, `capacity_ml`, `volume_ml`,
+  `excess_generated_ml`, `fill_level_pct`, `waste_volume_liters`,
+  `threshold_reached` și `status`. Valorile întregi în mililitri sunt
+  valorile de referință. Litrii și procentul sunt derivate.
+- Vehiculele trimit `longitude`, `latitude`, `capacity_ml`, `load_ml`,
+  `distance_travelled_mm` și `status`.
+
+Înainte de prima publicare, simulatorul scrie snapshotul JSON v1 în
+`../WasteOptima-local/snapshots/<run_id>.json`. Folosește
+`--snapshot-dir` pentru alt director privat din afara repository-ului.
+Snapshotul conține ID-ul GIS, scenariul, rularea și parametrii ei,
+platformele, vehiculele și containerele cu stările și UUID-urile inițiale.
+Rândurile de infrastructură se raportează la `run.run_id` și la
+`gis_dataset_id` din snapshot. T12 poate folosi fișierul pentru a crea
+înregistrările înainte de a procesa telemetria, păstrând aceleași ID-uri.
+Simulatorul folosește doar citirea GIS prin Flask și publicarea MQTT.
