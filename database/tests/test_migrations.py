@@ -18,12 +18,16 @@ TABLES = {
     "population_assignment", "waste_fraction", "container", "vehicle", "disposal_point",
     "collection_request", "route", "route_stop", "collection_operation",
 }
+RUNTIME_READS = {
+    "collection_platform", "container", "gis_artifact", "gis_dataset_version", "population_cell",
+    "route", "run_platform", "simulation_run", "vehicle", "waste_fraction",
+}
 
 
 def test_inventory_ownership_checksums_and_rerun(fresh):
-    assert (read_status().applied, read_status().pending) == (0, 3)
-    assert run_migrations().applied_now == 3
-    assert (read_status().applied, read_status().pending) == (3, 0)
+    assert (read_status().applied, read_status().pending) == (0, 4)
+    assert run_migrations().applied_now == 4
+    assert (read_status().applied, read_status().pending) == (4, 0)
     assert run_migrations().applied_now == 0
     with connect_fixture() as connection, connection.transaction():
         assert connection.execute("SELECT session_user, current_user").fetchone() == (
@@ -60,15 +64,17 @@ def test_runtime_permissions(migrated):
         assert connection.execute(
             'SELECT * FROM wasteoptima.waste_fraction ORDER BY fraction_code COLLATE "C"'
         ).fetchall() == list(FRACTIONS)
-        assert connection.execute("SELECT count(*) FROM wasteoptima.collection_platform").fetchone() == (0,)
-        for table in sorted(TABLES - {"gis_dataset_version", "gis_artifact", "collection_platform",
-                                     "population_cell", "waste_fraction"}):
+        for table in sorted(RUNTIME_READS - {"waste_fraction"}):
+            assert connection.execute(f"SELECT count(*) FROM wasteoptima.{table}").fetchone() == (0,)
+        for table in sorted(TABLES - RUNTIME_READS):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 connection.execute(f"SELECT count(*) FROM wasteoptima.{table}")
         for query in (
             "SET ROLE wasteoptima_owner", "CREATE TABLE wasteoptima.forbidden (id integer)",
             "CREATE SCHEMA forbidden", "CREATE TEMP TABLE forbidden (id integer)",
             "UPDATE wasteoptima.waste_fraction SET display_name = 'x'",
+            "UPDATE wasteoptima.container SET status = 'available' WHERE false",
+            "DELETE FROM wasteoptima.simulation_run WHERE false",
             "TRUNCATE wasteoptima.gis_dataset_version",
         ):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -86,22 +92,22 @@ def test_runtime_permissions(migrated):
 def test_local_history_mismatch(migrated, tmp_path, change, error):
     for path in MIGRATIONS.glob("*.sql"):
         shutil.copyfile(path, tmp_path / path.name)
-    first, second, third = sorted(tmp_path.glob("*.sql"))
+    first, second, _, last = sorted(tmp_path.glob("*.sql"))
     if change == "checksum":
         first.write_bytes(first.read_bytes() + b"\n-- Valid source with a changed checksum.\n")
     elif change == "rename":
         first.rename(tmp_path / "0001_renamed.sql")
     elif change == "missing_last":
-        third.unlink()
+        last.unlink()
     elif change == "missing_first":
         first.unlink()
     elif change == "gap":
-        second.rename(tmp_path / "0004_gap.sql")
+        second.rename(tmp_path / "0005_gap.sql")
     else:
         shutil.copyfile(first, tmp_path / "0001_duplicate.sql")
     with pytest.raises(MigrationError, match=error):
         run_migrations(migration_dir=tmp_path)
-    assert read_status().applied == 3
+    assert read_status().applied == 4
 
 
 @pytest.mark.parametrize(("ddl", "error"), [
@@ -110,7 +116,8 @@ def test_local_history_mismatch(migrated, tmp_path, change, error):
     ("CREATE TYPE wasteoptima.unexpected AS ENUM ('x')", "drift.*namespace_objects"),
     ("DROP INDEX wasteoptima.collection_operation_one_open", "drift.*collection_operation"),
     ("ALTER TABLE wasteoptima.schema_migration ADD COLUMN unexpected text", "ledger structure"),
-    ("GRANT SELECT ON wasteoptima.simulation_run TO wasteoptima_app", "drift.*simulation_run"),
+    ("GRANT SELECT ON wasteoptima.simulation_scenario TO wasteoptima_app", "drift.*simulation_scenario"),
+    ("REVOKE SELECT ON wasteoptima.simulation_run FROM wasteoptima_app", "drift.*simulation_run"),
     ("ALTER TABLE wasteoptima.container DISABLE TRIGGER ALL", "drift.*container"),
     (
         "CREATE TABLE wasteoptima_fixture.external_parent (LIKE wasteoptima.population_cell INCLUDING CONSTRAINTS); "
@@ -160,8 +167,8 @@ def test_inheritance_outside_application_schema_is_allowed(migrated):
 def test_database_ahead_of_bundled_files(migrated):
     with connect_fixture("postgres") as connection:
         connection.execute(
-            "INSERT INTO wasteoptima.schema_migration (version, filename, checksum) VALUES (4, %s, %s)",
-            ("0004_fixture.sql", bytes(32)),
+            "INSERT INTO wasteoptima.schema_migration (version, filename, checksum) VALUES (5, %s, %s)",
+            ("0005_fixture.sql", bytes(32)),
         )
     with pytest.raises(MigrationError, match="ahead"):
         read_status()
@@ -171,8 +178,8 @@ def test_versioned_catalog_for_partial_history(fresh, tmp_path):
     shutil.copyfile(MIGRATIONS / "0001_gis_reference.sql", tmp_path / "0001_gis_reference.sql")
     assert run_migrations(migration_dir=tmp_path).applied_now == 1
     status = read_status()
-    assert (status.applied, status.pending) == (1, 2)
-    assert run_migrations().applied_now == 2
+    assert (status.applied, status.pending) == (1, 3)
+    assert run_migrations().applied_now == 3
     assert read_status().pending == 0
 
 
@@ -220,7 +227,7 @@ def test_concurrent_migration_waits_and_rechecks_fresh_state(fresh):
                     break
                 time.sleep(0.03)
             assert waiting == 2
-        assert sorted(job.result(timeout=20).applied_now for job in jobs) == [0, 3]
+        assert sorted(job.result(timeout=20).applied_now for job in jobs) == [0, 4]
     assert read_status().pending == 0
 
 

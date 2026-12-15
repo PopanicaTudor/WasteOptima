@@ -1,8 +1,9 @@
 # PostgreSQL — T09
 
 Schema privată `wasteoptima` conține 17 tabele și patru fracții de deșeuri.
-Instanța găzduită pe PostgreSQL 17.12 are toate cele trei migrații aprobate
-aplicate și zero în așteptare. Reaplicarea verificată a fost idempotentă.
+Pe Supabase PostgreSQL 17.12 au fost aplicate și verificate cele trei migrații
+T09. Reaplicarea lor a fost idempotentă. Migrația T10 este validată în
+fixture și rămâne de aplicat pe Supabase după aprobare.
 Pentru chei, cicluri de viață și responsabilitățile serviciilor viitoare, vezi
 [modelul fizic și contractele](../docs/t09-database-design.md).
 
@@ -35,8 +36,8 @@ aplicarea repetată și starea intermediară în aceeași instanță.
 
 Containerul PostgreSQL folosește stocare temporară tmpfs, o rețea Docker internă
 dedicată și niciun port publicat. Scriptul generează numele bazei, parolele și
-un nonce unic. Montează doar directorul `database/`, în mod read-only, în
-containerul Python. Bootstrapul rolurilor și instalarea nonce-ului au loc
+un nonce unic. Montează `database/` read-only în containerul Python. Testele
+REST primesc și codul `backend/` read-only. Bootstrapul rolurilor și instalarea nonce-ului au loc
 prin `docker exec` cu un socket local în containerul PostgreSQL înregistrat.
 
 Conexiunile fixture-ului acceptă exclusiv parametrii generați de script. Înainte
@@ -54,6 +55,7 @@ import GIS aprobat sau o restaurare autorizată poate folosi artefactele reale
 | 1 | `0001_gis_reference.sql` | Versiuni GIS, metadate de artefacte, platforme și celule |
 | 2 | `0002_simulation_core.sql` | Scenarii, rulări, infrastructură, alocări și nomenclator |
 | 3 | `0003_collection_operations.sql` | Solicitări, trasee, opriri și încercări |
+| 4 | `0004_rest_api_reads.sql` | Acces de citire pentru API la rulări, platformele rulărilor, containere, vehicule și trasee |
 
 Runnerul presupune o schemă deja creată prin bootstrap. Verifică rolul de
 sesiune, trece explicit la proprietar, fixează `search_path` la
@@ -111,13 +113,14 @@ non-superuser. Din rădăcina proiectului, după buildul imaginii GIS:
 | `postgres` | Administratorul bazei găzduite, folosit pentru bootstrap și activarea rolurilor. Fixture-ul găzduit folosește un administrator de test separat. |
 | `wasteoptima_owner` | `NOLOGIN`, proprietar al schemei, obiectelor și registrului |
 | `wasteoptima_migrator` | Login dedicat cu `SET ROLE`, fără moștenire sau drept de administrare a rolului proprietar |
-| `wasteoptima_app` | Login de runtime cu `USAGE` pe schemă și `SELECT` explicit pe patru tabele GIS și pe nomenclator |
+| `wasteoptima_app` | Login runtime cu `USAGE` pe schemă și `SELECT` explicit pe referințele T09 și, după migrația 0004, pe cele cinci tabele operaționale folosite de API |
 
 Rolul de creare are implicit `EXECUTE` revocat pentru `PUBLIC` pe funcțiile
 viitoare. Flask folosește `wasteoptima_app` prin Session pooler cu
-`sslmode=verify-full`. În schema aplicației, runtime-ul poate citi numai
-cele cinci tabele de referință. Migrarea, registrul și publicarea rămân
-operațiuni ale migratorului. Contractul găzduit verifică separat
+`sslmode=verify-full`. Contractul păstrează granturile celor cinci tabele
+de referință și adaugă în T10 doar citirea tabelelor `simulation_run`,
+`run_platform`, `container`, `vehicle` și `route`. Migrarea, registrul și
+publicarea rămân operațiuni ale migratorului. Contractul găzduit verifică separat
 apartenențele și privilegiile mediului, inclusiv drepturile implicite
 `PUBLIC` din baza găzduită. Data API este dezactivat, iar schema este
 exclusă din publicațiile Realtime.
@@ -135,7 +138,8 @@ docker build -f database/Dockerfile.gis-tests -t wasteoptima-gis-tests:t09 .
 ```
 
 `gis-test` rulează teste de validare și import cu date generate în fixture.
-Acțiunea implicită păstrează suita fazei C fără dependențe GIS. Parametrul
+Acțiunea implicită rulează testele de schemă, migrare și API REST fără
+dependențe GIS. Parametrul
 `-PostgresImage` selectează explicit o imagine PostgreSQL 17, inclusiv după
 digest. Launcherul afișează ID-ul imaginii și versiunea serverului. Dacă
 verificarea de catalog eșuează, investighează diferențele. Contractul de catalog

@@ -214,3 +214,45 @@ Schema privată `wasteoptima` are 17 tabele pe Supabase PostgreSQL 17.12. Cele t
 - [Comenzile de migrare, validare și import local](database/README.md)
 - [Proveniența, artefactele și limitele GIS](data/README.md)
 - [Operarea găzduită, backupul și rezultatele validării](docs/t09-hosted-deployment.md)
+
+## API REST de citire (T10)
+
+Flask citește datele PostgreSQL sub prefixul `/api/v1`. Listele răspund
+cu `{"data": [...]}` și pot fi goale. Detaliile răspund cu
+`{"data": {...}}`. Un identificator invalid primește HTTP 400, o resursă
+inexistentă HTTP 404, iar o conexiune indisponibilă HTTP 503. Erorile
+folosesc obiectul `error` cu câmpurile `code` și `message`.
+
+| Endpoint GET | Date returnate |
+|---|---|
+| `/api/v1/gis/platforms` | Platformele ultimei versiuni GIS importate, cu ID sursă, versiune, coordonate și informații de rutare |
+| `/api/v1/gis/platforms/<id>` | Platforma din aceeași versiune, identificată prin ID-ul sursă întreg pozitiv |
+| `/api/v1/runs` | Rulări de simulare, cele mai recente primele |
+| `/api/v1/runs/<id>` | Stare, strategie, parametri de timp și legături către scenariu și setul GIS |
+| `/api/v1/runs/<id>/containers` | Containerele rulării, fracții, volume și coordonatele platformelor din rulare |
+| `/api/v1/runs/<id>/vehicles` | Vehiculele rulării, stare, încărcătură și poziție |
+| `/api/v1/runs/<id>/routes` | Traseele rulării, stare, distanță, timpi și geometrie GeoJSON `LineString` |
+
+ID-ul rulării este un UUID. Coordonatele sunt WGS84 în ordinea longitudine,
+latitudine. Timpurile sunt ISO 8601 în UTC. Valorile PostgreSQL `bigint`,
+inclusiv nodurile și volumele în mililitri, sunt șiruri zecimale pentru
+a păstra precizia în JavaScript. API-ul de citire rulează fără autorizare
+Firebase în această etapă și rămâne accesibil local pe loopback.
+
+```powershell
+$api = 'http://127.0.0.1:5000/api/v1'
+curl.exe -fsS "$api/gis/platforms"
+curl.exe -fsS "$api/gis/platforms/1"
+curl.exe -fsS "$api/runs"
+# Dacă lista conține o rulare, înlocuiește substituentul cu run_id.
+$run = '<UUID DIN LISTA DE RULĂRI>'
+curl.exe -fsS "$api/runs/$run"
+curl.exe -fsS "$api/runs/$run/containers"
+curl.exe -fsS "$api/runs/$run/vehicles"
+curl.exe -fsS "$api/runs/$run/routes"
+```
+
+Migrația `0004_rest_api_reads.sql` adaugă doar `SELECT` pentru
+`wasteoptima_app` pe `simulation_run`, `run_platform`, `container`,
+`vehicle` și `route`. Aplicarea la Supabase rămâne o operațiune separată,
+după aprobarea proprietarului. [Verificarea și aplicarea migrației T10](docs/t09-hosted-deployment.md#activarea-api-ului-t10)
