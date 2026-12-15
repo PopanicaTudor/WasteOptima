@@ -5,9 +5,14 @@
   "protected_schemas": ["auth", "public", "realtime", "storage", "vault"],
   "runtime_reads": [
     "collection_platform",
+    "container",
     "gis_artifact",
     "gis_dataset_version",
     "population_cell",
+    "route",
+    "run_platform",
+    "simulation_run",
+    "vehicle",
     "waste_fraction"
   ],
   "database_privileges": {"connect": true, "create": false, "temp": true},

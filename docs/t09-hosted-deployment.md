@@ -82,15 +82,17 @@ autentificarea în pooler și cere parola interactiv, cu ecoul dezactivat.
 - `wasteoptima_migrator` poate prelua explicit rolul proprietar pentru
   migrare, publicare și backup.
 - `wasteoptima_app` este loginul Flask. În schema aplicației, poate citi
-  numai cele cinci tabele de referință. Registrul, scrierile și asumarea
+  referințele T09 și, după aplicarea migrației 0004, cele cinci tabele
+  operaționale necesare API-ului. Registrul, scrierile și asumarea
   rolului proprietar sunt interzise.
 
 Politica găzduită verifică privilegiile efective, apartenențele, granturile
 `PUBLIC` aprobate și setările persistente `search_path`. `runtime-check`
-compară catalogul ca rol restricționat, iar `status` verifică registrul și
-cele trei sume de control. Pornirea obișnuită folosește profilul restricționat.
-Înaintea unui nou cutover, cere `status` cu trei migrații aplicate și zero în
-așteptare și un `runtime-check` reușit. [Roluri și migrații](../database/README.md#roluri-și-utilizare-găzduită)
+compară catalogul final ca rol restricționat, iar `status` verifică registrul și
+sumele de control. Pornirea obișnuită folosește profilul restricționat.
+Înaintea unui nou cutover, cere `status` cu toate migrațiile release-ului
+aplicate și zero în așteptare și un `runtime-check` reușit.
+[Roluri și migrații](../database/README.md#roluri-și-utilizare-găzduită)
 
 ```powershell
 $admin = Join-Path $private 'deployment/admin.json'
@@ -157,6 +159,38 @@ confirmă același UUID și returnează `created=false`. Dacă rezultatul unui
 COMMIT este incert, verifică starea într-o sesiune proaspătă. Utilizează
 reimportul numai în cadrul unei publicări autorizate.
 
+### Activarea API-ului T10
+
+Aplică migrația pe Supabase doar după aprobarea proprietarului. Din
+rădăcina proiectului, cu mediul Python și țintele private de mai sus,
+rulează mai întâi `status`. Pentru o instanță T09 trebuie să raporteze
+trei migrații aplicate și una în așteptare.
+
+```powershell
+$project = '<REFERINȚĂ PROIECT CONFIRMATĂ>'
+& $python -B -m database.hosted --target $migrator status
+& $python -B -m database.hosted --target $migrator migrate --confirm-project $project --approve migrate
+& $python -B -m database.hosted --target $migrator status
+& $python -B -m database.hosted --target $runtime runtime-check
+```
+
+După confirmarea celor patru migrații aplicate, zero în așteptare și
+privilegiile runtime, reconstruiește imaginea Flask și pornește serviciile
+cu profilul privat verificat.
+
+```powershell
+docker compose --project-directory . --env-file .env -f docker-compose.yml build backend
+if ($LASTEXITCODE -ne 0) { throw 'Buildul Flask a eșuat.' }
+& .\scripts\start-wasteoptima.ps1
+curl.exe -fsS http://127.0.0.1:5000/api/v1/health
+curl.exe -fsS http://127.0.0.1:5000/api/v1/gis/platforms
+curl.exe -fsS http://127.0.0.1:5000/api/v1/runs
+```
+
+O instanță cu doar datele T09 răspunde cu o listă de rulări goală.
+Pentru detalii și colecțiile unei rulări existente, folosește UUID-ul
+din listă în [exemplele API](../README.md#api-rest-de-citire-t10).
+
 ### Incidentul H.4 și conectivitatea
 
 Sesiunea Supabase folosea `extra_float_digits=0`. Ieșirea text a rotunjit
@@ -211,7 +245,9 @@ try {
 }
 ```
 
-După restaurare aplică granturile celor cinci tabele, apoi verifică
+După restaurare aplică granturile de citire conform prefixului din registru.
+Pentru T09 refă cele cinci granturi de referință. Pentru un backup care
+include 0004, refă și cele cinci granturi operaționale. Apoi verifică
 registrul, proprietarii, catalogul, drepturile runtime, numărul de rânduri
 și identitatea și amprentele GIS. Elimină resursele temporare după probă.
 Păstrează backupurile, manifestul și dovezile operaționale în afara Git.

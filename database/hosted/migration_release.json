@@ -10,5 +10,9 @@
   {
     "filename": "0003_collection_operations.sql",
     "sha256": "cd25adfa04dfebfd8e0d86f9d3f94a48910b22684ccfd8c23de42a94d7fde6fc"
+  },
+  {
+    "filename": "0004_rest_api_reads.sql",
+    "sha256": "6b07ff3bb562aa2fee56a4db1643242f51ffd05fd7c65ecaa9250e9b974cc1a7"
   }
 ]
