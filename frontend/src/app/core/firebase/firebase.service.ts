@@ -1,50 +1,74 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { onAuthStateChanged } from 'firebase/auth';
+import { toObservable } from '@angular/core/rxjs-interop';
 import type { User } from 'firebase/auth';
-import { onValue, ref } from 'firebase/database';
+import type { Database } from 'firebase/database';
+import { filter, map } from 'rxjs';
 import { FIREBASE_INSTANCES } from './firebase.providers';
+import { isRole, Role } from './roles';
 
-export type FirebaseAuthState =
+export type FirebaseSession =
   | { status: 'loading' | 'configuration-error' | 'error' | 'unauthenticated' }
-  | { status: 'authenticated'; user: User };
+  | { status: 'role-missing' | 'role-error'; user: User }
+  | { status: 'authenticated'; user: User; role: Role };
 
 export type FirebaseConnectionState =
   'loading' | 'connected' | 'disconnected' | 'configuration-error' | 'error';
 
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class FirebaseService {
-  private readonly auth = signal<FirebaseAuthState>({ status: 'loading' });
+  private readonly instances = inject(FIREBASE_INSTANCES, { optional: true });
+  private readonly configured = this.instances && Promise.all([
+    this.instances, import('firebase/auth'), import('firebase/database'),
+  ]);
+  private readonly session = signal<FirebaseSession>({ status: 'loading' });
   private readonly connection = signal<FirebaseConnectionState>('loading');
-  readonly authState = this.auth.asReadonly();
+  readonly sessionState = this.session.asReadonly();
+  readonly settledSession = toObservable(this.sessionState).pipe(
+    map(() => this.sessionState()),
+    filter((state) => state.status !== 'loading'),
+  );
   readonly connectionState = this.connection.asReadonly();
 
   constructor() {
-    const instances = inject(FIREBASE_INSTANCES, { optional: true });
     const destroyRef = inject(DestroyRef);
-    if (!instances) {
+    if (!this.configured) {
       this.setConfigurationError();
       return;
     }
 
     const unsubscribes: (() => void)[] = [];
+    let stopRole: (() => void) | undefined;
     destroyRef.onDestroy(() => {
+      stopRole?.();
       for (const unsubscribe of unsubscribes) {
         unsubscribe();
       }
     });
 
-    void instances.then(({ auth, database }) => {
+    void this.configured.then(([
+      { auth, database }, { onAuthStateChanged }, databaseSdk,
+    ]) => {
       if (destroyRef.destroyed) {
         return;
       }
       try {
         unsubscribes.push(onAuthStateChanged(auth, (user) => {
-          this.auth.set(user ? { status: 'authenticated', user } : { status: 'unauthenticated' });
+          stopRole?.();
+          stopRole = undefined;
+          if (user) {
+            stopRole = this.watchRole(database, user, databaseSdk);
+          } else {
+            this.session.set({ status: 'unauthenticated' });
+          }
+        }, () => {
+          stopRole?.();
+          this.session.set({ status: 'error' });
         }));
       } catch {
-        this.auth.set({ status: 'error' });
+        this.session.set({ status: 'error' });
       }
       try {
+        const { onValue, ref } = databaseSdk;
         unsubscribes.push(onValue(ref(database, '.info/connected'), (snapshot) => {
           this.connection.set(snapshot.val() === true ? 'connected' : 'disconnected');
         }, () => this.connection.set('error')));
@@ -58,8 +82,46 @@ export class FirebaseService {
     });
   }
 
+  async login(email: string, password: string): Promise<void> {
+    if (!this.configured) throw new Error('Firebase is unavailable.');
+    const [{ auth }, { signInWithEmailAndPassword }] = await this.configured;
+    await signInWithEmailAndPassword(auth, email.trim(), password);
+  }
+
+  async logout(): Promise<void> {
+    if (!this.configured) throw new Error('Firebase is unavailable.');
+    const [{ auth }, { signOut }] = await this.configured;
+    await signOut(auth);
+  }
+
+  private watchRole(database: Database, user: User, { onValue, ref }: typeof import('firebase/database')): () => void {
+    this.session.set({ status: 'loading' });
+    let active = true;
+    const failed = () => {
+      clearTimeout(timeout);
+      if (active) this.session.set({ status: 'role-error', user });
+    };
+    const timeout = setTimeout(failed, 10_000);
+    let unsubscribe: (() => void) | undefined;
+    try {
+      unsubscribe = onValue(ref(database, `user_roles/${user.uid}`), (snapshot) => {
+        clearTimeout(timeout);
+        if (!active) return;
+        const role: unknown = snapshot.val();
+        this.session.set(isRole(role) ? { status: 'authenticated', user, role } : { status: 'role-missing', user });
+      }, failed);
+    } catch {
+      failed();
+    }
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      unsubscribe?.();
+    };
+  }
+
   private setConfigurationError(): void {
-    this.auth.set({ status: 'configuration-error' });
+    this.session.set({ status: 'configuration-error' });
     this.connection.set('configuration-error');
   }
 }

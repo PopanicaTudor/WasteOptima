@@ -1,6 +1,16 @@
 {
   "rules": {
     ".read": false,
-    ".write": false
+    ".write": false,
+    "user_roles": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "runs": {
+      "$run_id": {
+        ".read": "auth != null && (root.child('user_roles').child(auth.uid).val() === 'operator' || root.child('user_roles').child(auth.uid).val() === 'analyst')"
+      }
+    }
   }
 }

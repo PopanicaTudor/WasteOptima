@@ -5,7 +5,6 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
 
 @Component({
   imports: [PageHeader, EmptyState],
-  providers: [FirebaseService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header title="Administrare"
@@ -21,8 +20,8 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
       </section>
       <section class="surface" aria-labelledby="user-roles">
         <h2 class="panel-heading" id="user-roles">Rolurile utilizatorilor</h2>
-        <app-empty-state icon="users" title="Gestionarea accesului este planificată"
-                         description="Rolurile vor fi configurate după integrarea autentificării." />
+        <app-empty-state icon="users" title="Atribuirea rolurilor"
+                         description="Responsabilul de proiect atribuie rolurile în Firebase Console pe baza UID-ului fiecărui utilizator." />
       </section>
     </div>
   `,

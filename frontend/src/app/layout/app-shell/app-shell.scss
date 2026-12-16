@@ -5,6 +5,9 @@
   min-block-size: 100dvh;
 }
 
+:host(.public-shell) { grid-template: 'main' 1fr / minmax(0, 1fr); }
+.session-loading { color: var(--muted); text-align: center; }
+
 app-header { grid-area: header; }
 app-sidebar { grid-area: sidebar; }
 main { grid-area: main; min-inline-size: 0; padding: 2rem var(--workspace-gutter) 3rem; }

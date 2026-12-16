@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { hasPageAccess, Role, roleHome } from '../../core/firebase/roles';
 import { Icon, IconName } from '../../shared/components/icon/icon';
 
 @Component({
@@ -8,12 +9,12 @@ import { Icon, IconName } from '../../shared/components/icon/icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav id="primary-navigation" aria-label="Navigare principală">
-      <a class="brand" routerLink="/dashboard" (click)="select($event)">
+      <a class="brand" [routerLink]="home()" (click)="select($event)">
         <img src="favicon.svg" alt="" width="40" height="40">
         <span><strong>WasteOptima</strong><small>Gestiunea deșeurilor urbane</small></span>
       </a>
       <ul>
-        @for (item of items; track item.path) {
+        @for (item of visibleItems(); track item.path) {
           <li>
             <a class="nav-link" [routerLink]="item.path" routerLinkActive="active"
                [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
@@ -29,7 +30,10 @@ import { Icon, IconName } from '../../shared/components/icon/icon';
   styleUrl: './sidebar.scss',
 })
 export class Sidebar {
+  readonly role = input.required<Role>();
   readonly navigationSelected = output<void>();
+  protected readonly home = computed(() => roleHome(this.role()));
+  protected readonly visibleItems = computed(() => this.items.filter((item) => hasPageAccess(this.role(), item.path.slice(1))));
   protected readonly items: readonly { label: string; path: string; icon: IconName }[] = [
     { label: 'Dashboard operațional', path: '/dashboard', icon: 'dashboard' },
     { label: 'Analiză urbană', path: '/urban-analysis', icon: 'map' },

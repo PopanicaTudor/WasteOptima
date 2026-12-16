@@ -121,13 +121,14 @@ Deschide aplicația la [http://127.0.0.1:4200](http://127.0.0.1:4200). Serverul 
 
 | Rută | Pagină |
 |---|---|
-| `/` | Redirecționare către `/dashboard` |
+| `/` | Redirecționare către pagina implicită a rolului sau către autentificare |
+| `/login` | Autentificare prin e-mail și parolă |
 | `/dashboard` | Dashboard operațional cu indicatori, hartă și activitate recentă |
 | `/urban-analysis` | Analiză urbană cu spațiu pentru hartă și analizele planificate |
 | `/simulations` | Configurarea scenariilor și compararea strategiilor de colectare |
 | `/history` | Istoricul operațiunilor de colectare |
 | `/administration` | Parametrii simulării și rolurile utilizatorilor |
-| Orice altă adresă | Pagină negăsită, cu revenire la dashboard |
+| Orice altă adresă | Pagină negăsită, cu revenire la pagina implicită a rolului |
 
 În `frontend/src/app/`, directorul `layout/` conține structura aplicației, `features/` conține paginile încărcate la accesare, iar `shared/components/` grupează componentele reutilizabile. Paginile afișează stări inițiale până la implementarea integrărilor.
 
@@ -155,7 +156,7 @@ Reevaluează ambele ramuri la următoarea actualizare Angular CLI. Aceste pachet
 
 1. În Firebase Console, deschide proiectul Firebase configurat pentru mediul tău și verifică înregistrarea aplicației Web în setările proiectului.
 2. În **Authentication → Sign-in method**, activează **Email/Password** și păstrează autentificarea anonimă dezactivată.
-3. În **Realtime Database**, folosește instanța din `europe-west1` și pornește în modul blocat. Fișierul `firebase/database.rules.json` documentează regulile inițiale, cu citirea și scrierea interzise. Regulile din depozit nu se publică automat.
+3. În **Realtime Database**, folosește instanța din `europe-west1` și pornește în modul blocat. Regulile T15 se află în `firebase/database.rules.json`. Publicarea lor se face manual.
 4. În `frontend/`, dacă fișierul local lipsește, copiază `src/environments/firebase.example.json` în `src/environments/firebase.local.json`. Completează valorile cu setările aplicației Web din Firebase Console, inclusiv `databaseURL` din Realtime Database, apoi pornește `npm start`.
 
 ```powershell
@@ -166,7 +167,26 @@ if (-not (Test-Path src/environments/firebase.local.json)) {
 
 Configurația Web este publică în browser. Fișierul specific proiectului rămâne în afara Git pentru a separa mediile. Cheile private ale conturilor de serviciu și credențialele Admin SDK sunt secrete și trebuie păstrate exclusiv pe backend. Frontendul folosește SDK-ul modular pentru App, Auth și RTDB. Pachetul SDK include tranzitiv și Firestore, care nu este folosit de aplicație. Pentru această ramură, `package.json` fixează `@grpc/grpc-js` la versiunea corectată `1.13.6` până la actualizarea dependenței în SDK.
 
-În pagina **Administrare**, Angular încarcă la cerere configurația locală și reutilizează instanța Firebase. Serviciul din `src/app/core/firebase/` urmărește starea autentificării și `.info/connected` și dezabonează ascultătorii la ieșirea din pagină. Indicatorul afișează numai starea conexiunii RTDB. Aplicația nu accesează date operaționale în această etapă.
+### Conturi, roluri și autentificare
+
+1. În **Authentication → Users → Add user**, creează trei conturi demo cu adrese distincte și parole separate. Copiază **User UID** pentru fiecare cont.
+2. În **Realtime Database → Data**, adaugă nodul `user_roles` la rădăcină. Sub acest nod, adaugă câte o cheie cu UID-ul exact din Authentication. La **Value**, alege tipul șir de caractere și introdu `operator`, `analyst` sau `administrator`, după tabel. Păstrează celelalte date din bază.
+3. După publicarea regulilor, deschide [pagina de autentificare](http://127.0.0.1:4200/login) și intră cu unul dintre conturile demo. Verifică pagina implicită și legăturile din meniu. Reîncarcă pagina pentru a verifica sesiunea, încearcă o rută rezervată altui rol și apoi apasă **Deconectare** în antet. Un cont fără un rol valid rămâne la autentificare și primește un mesaj despre acces.
+
+| Valoare în RTDB | Rol | Pagină implicită | Pagini accesibile |
+|---|---|---|---|
+| `operator` | Operator de salubritate | `/dashboard` | `/dashboard`, `/history` |
+| `analyst` | Analist urban | `/urban-analysis` | `/urban-analysis`, `/simulations`, `/history` |
+| `administrator` | Administrator | `/administration` | `/administration` |
+
+Responsabilul de proiect creează conturile demo și gestionează rolurile în Firebase Console. Angular așteaptă restabilirea sesiunii și citirea rolului propriu înainte de a activa o pagină protejată. În **Administrare**, indicatorul urmărește conexiunea RTDB prin `.info/connected`. Autorizarea API-ului Flask este planificată pentru T17.
+
+### Publicarea și verificarea regulilor RTDB
+
+1. În **Realtime Database → Rules**, copiază conținutul din `firebase/database.rules.json` în editor. Deschide **Rules Playground** și alege tipul de simulare și calea. Pentru cereri autentificate, activează **Authentication**, selectează providerul **Password** și introdu UID-ul contului demo.
+2. Simulează o citire la `/user_roles/<UID>` cu UID-ul propriu și apoi cu alt UID. Prima trebuie permisă, a doua respinsă. Simulează o scriere la rolul propriu, care trebuie respinsă.
+3. Simulează o citire la `/runs/<RUN_ID>/status` cu operatorul și analistul. Ambele trebuie permise. Repetă cu administratorul, fără autentificare și cu un UID fără rol. Toate trebuie respinse. Simulează și o scriere la aceeași cale cu operatorul. Rezultatul trebuie să fie respingere. Citirile la rădăcină, `/user_roles` și `/runs` trebuie respinse chiar și pentru un operator.
+4. Când rezultatele corespund, proprietarul proiectului apasă **Publish**. Repetă verificarea conturilor demo în Angular. O citire autorizată poate returna `null` dacă rularea încă nu are date în RTDB. [Documentație Firebase Rules Playground](https://firebase.google.com/docs/rules/simulator)
 
 Din `frontend/`, rulează testele unitare cu SDK simulat și apoi testul de conectivitate la proiectul configurat.
 

@@ -1,0 +1,30 @@
+.login-card {
+  display: grid;
+  gap: 1.15rem;
+  inline-size: min(100%, 27rem);
+  margin: clamp(0rem, 8vh, 4rem) auto 0;
+  padding: clamp(1.25rem, 5vw, 2rem);
+}
+
+.brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 720; }
+h1 { font-size: 1.65rem; }
+p { color: var(--muted); overflow-wrap: anywhere; }
+.error { color: #962538; }
+
+form { display: grid; gap: 0.55rem; }
+label { font-size: 0.9rem; font-weight: 620; }
+label:not(:first-child) { margin-block-start: 0.35rem; }
+.password { display: flex; gap: 0.4rem; }
+
+input, button {
+  min-block-size: 2.7rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  font: inherit;
+}
+
+input { inline-size: 100%; min-inline-size: 0; color: var(--text); background: var(--surface); }
+button { cursor: pointer; color: var(--accent-strong); background: var(--accent-soft); }
+.primary { margin-block-start: 0.4rem; color: white; background: var(--accent-strong); font-weight: 650; }
+button:disabled { opacity: 0.65; cursor: default; }

@@ -9,6 +9,8 @@ const sdk = vi.hoisted(() => ({
   getAuth: vi.fn(),
   getDatabase: vi.fn(),
   onAuthStateChanged: vi.fn(),
+  signInWithEmailAndPassword: vi.fn(),
+  signOut: vi.fn(),
   ref: vi.fn(),
   onValue: vi.fn(),
 }));
@@ -20,6 +22,8 @@ vi.mock('firebase/app', () => ({
 vi.mock('firebase/auth', () => ({
   getAuth: sdk.getAuth,
   onAuthStateChanged: sdk.onAuthStateChanged,
+  signInWithEmailAndPassword: sdk.signInWithEmailAndPassword,
+  signOut: sdk.signOut,
 }));
 vi.mock('firebase/database', () => ({
   getDatabase: sdk.getDatabase,
@@ -111,22 +115,56 @@ describe('FirebaseService', () => {
 
   it('reports the initial signed-out state and later authentication changes', async () => {
     const service = createService();
-    expect(service.authState()).toEqual({ status: 'loading' });
-    await Promise.resolve();
+    expect(service.sessionState()).toEqual({ status: 'loading' });
+    await vi.waitFor(() => expect(sdk.onAuthStateChanged).toHaveBeenCalledOnce());
 
     const onUser = sdk.onAuthStateChanged.mock.calls[0][1];
     onUser(null);
-    expect(service.authState()).toEqual({ status: 'unauthenticated' });
+    expect(service.sessionState()).toEqual({ status: 'unauthenticated' });
 
     const user = { uid: 'test-user' };
     onUser(user);
-    expect(service.authState()).toEqual({ status: 'authenticated', user });
+    expect(service.sessionState()).toEqual({ status: 'loading' });
+    expect(sdk.ref).toHaveBeenLastCalledWith(instances.database, 'user_roles/test-user');
+    sdk.onValue.mock.calls[1][1]({ val: () => 'analyst' });
+    expect(service.sessionState()).toEqual({ status: 'authenticated', user, role: 'analyst' });
+    sdk.onValue.mock.calls[1][1]({ val: () => null });
+    expect(service.sessionState()).toEqual({ status: 'role-missing', user });
+  });
+
+  it('rejects unknown roles and ignores a previous account’s delayed role response', async () => {
+    const service = createService();
+    await vi.waitFor(() => expect(sdk.onAuthStateChanged).toHaveBeenCalledOnce());
+    const onUser = sdk.onAuthStateChanged.mock.calls[0][1];
+    onUser({ uid: 'first' });
+    const previousRole = sdk.onValue.mock.calls[1][1];
+    const user = { uid: 'second' };
+    onUser(user);
+    previousRole({ val: () => 'administrator' });
+    expect(service.sessionState()).toEqual({ status: 'loading' });
+
+    const [, role, denied] = sdk.onValue.mock.calls[2];
+    role({ val: () => 'owner' });
+    expect(service.sessionState()).toEqual({ status: 'role-missing', user });
+    denied();
+    expect(service.sessionState()).toEqual({ status: 'role-error', user });
+    onUser(null);
+    role({ val: () => 'administrator' });
+    expect(service.sessionState()).toEqual({ status: 'unauthenticated' });
+  });
+
+  it('delegates login and logout to Firebase Auth using the existing instance', async () => {
+    const service = createService();
+    await service.login('  demo@example.test  ', ' demo password ');
+    await service.logout();
+    expect(sdk.signInWithEmailAndPassword).toHaveBeenCalledExactlyOnceWith(instances.auth, 'demo@example.test', ' demo password ');
+    expect(sdk.signOut).toHaveBeenCalledExactlyOnceWith(instances.auth);
   });
 
   it('uses only .info/connected and updates the state on connection changes', async () => {
     const service = createService();
     expect(service.connectionState()).toBe('loading');
-    await Promise.resolve();
+    await vi.waitFor(() => expect(sdk.onValue).toHaveBeenCalledOnce());
     expect(sdk.ref).toHaveBeenCalledExactlyOnceWith(instances.database, '.info/connected');
 
     const [, onConnection, onError] = sdk.onValue.mock.calls[0];
@@ -142,27 +180,31 @@ describe('FirebaseService', () => {
 
   it('reports configuration errors without starting either listener', async () => {
     const service = createService(Promise.reject(new Error('Invalid settings')));
-    await Promise.resolve();
+    await vi.waitFor(() => expect(service.sessionState().status).toBe('configuration-error'));
 
-    expect(service.authState()).toEqual({ status: 'configuration-error' });
+    expect(service.sessionState()).toEqual({ status: 'configuration-error' });
     expect(service.connectionState()).toBe('configuration-error');
     expect(sdk.onAuthStateChanged).not.toHaveBeenCalled();
     expect(sdk.onValue).not.toHaveBeenCalled();
   });
 
-  it('unsubscribes both listeners when its injector is destroyed', async () => {
+  it('unsubscribes authentication, connection and role listeners when destroyed', async () => {
+    const unsubscribeRole = vi.fn();
+    sdk.onValue.mockReturnValueOnce(unsubscribeDatabase).mockReturnValueOnce(unsubscribeRole);
     createService();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(sdk.onAuthStateChanged).toHaveBeenCalledOnce());
+    sdk.onAuthStateChanged.mock.calls[0][1]({ uid: 'test-user' });
     TestBed.resetTestingModule();
 
     expect(unsubscribeAuth).toHaveBeenCalledOnce();
     expect(unsubscribeDatabase).toHaveBeenCalledOnce();
+    expect(unsubscribeRole).toHaveBeenCalledOnce();
   });
 
   it('skips listener registration when destroyed during initialization', async () => {
     createService();
     TestBed.resetTestingModule();
-    await Promise.resolve();
+    await Promise.all([import('firebase/auth'), import('firebase/database')]);
 
     expect(sdk.onAuthStateChanged).not.toHaveBeenCalled();
     expect(sdk.onValue).not.toHaveBeenCalled();
