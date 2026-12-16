@@ -29,19 +29,27 @@ describe('GIS map configuration', () => {
 
 describe('GisMap', () => {
   const initialize = vi.fn();
-  const layers = { addBoundary: vi.fn(), addPlatforms: vi.fn(), showOperations: vi.fn(), setFraction: vi.fn() };
+  const layers = {
+    addBoundary: vi.fn(), addPlatforms: vi.fn(), showOperations: vi.fn(), showVehicles: vi.fn(),
+    setFraction: vi.fn(), setVehiclesVisible: vi.fn(),
+  };
   const fetchReference = vi.fn();
   const fetchSimulation = vi.fn();
+  const fetchVehicles = vi.fn();
   beforeEach(() => {
     layers.addBoundary.mockReset().mockResolvedValue(undefined);
     layers.addPlatforms.mockReset().mockResolvedValue(undefined);
     layers.showOperations.mockReset().mockResolvedValue(undefined);
+    layers.showVehicles.mockReset().mockResolvedValue(undefined);
     layers.setFraction.mockReset();
+    layers.setVehiclesVisible.mockReset();
     fetchSimulation.mockReset().mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
+    fetchVehicles.mockReset().mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
     fetchReference.mockReset().mockResolvedValue(Response.json({ data: [] }));
     initialize.mockReset().mockResolvedValue(layers);
     vi.stubGlobal('fetch', (url: string | URL, options: RequestInit) => {
       if (url === '/api/v1/gis/platforms') return fetchReference();
+      if (typeof url === 'string' && url.endsWith('/vehicles')) return fetchVehicles(url, options);
       if (typeof url === 'string' && url.startsWith('/api/v1/runs')) return fetchSimulation(url, options);
       return Promise.resolve(new Response(null, { status: 404 }));
     });
@@ -69,6 +77,7 @@ describe('GisMap', () => {
     expect(content.querySelector('arcgis-map arcgis-zoom')).not.toBeNull();
     expect(content.querySelector('.map-controls')).toBeNull();
     expect(fetchSimulation).not.toHaveBeenCalled();
+    expect(fetchVehicles).not.toHaveBeenCalled();
     expect(content.querySelector('.map-credit a')?.getAttribute('href'))
       .toBe('https://www.openstreetmap.org/copyright');
   });
@@ -146,8 +155,15 @@ describe('GisMap', () => {
       run_id: 'older', run_platform_id: 'older-platform', platform_label: 'Platformă test',
       longitude: 26.02, latitude: 44.44, fraction_code: 'RESIDUAL', volume_ml: '30', capacity_ml: '100',
     };
+    const vehicle = {
+      run_id: 'older', vehicle_id: '00000000-0000-4000-8000-000000000001', logical_key: 'vehicle-1',
+      longitude: 26.02, latitude: 44.44, fraction_code: 'RESIDUAL', capacity_ml: '100', load_ml: '0',
+      distance_travelled_mm: '0', status: 'idle', last_simulated_at: null,
+    };
     let respond!: (response: Response) => void;
+    let respondWithVehicles!: (response: Response) => void;
     let latestSignal: AbortSignal | undefined;
+    let latestVehicleSignal: AbortSignal | undefined;
     fetchSimulation.mockImplementation((url: string, { signal }: { signal: AbortSignal }) => {
       if (url === '/api/v1/runs') return Promise.resolve(Response.json({ data: [latest, older] }));
       if (url.includes('/latest/')) {
@@ -155,6 +171,13 @@ describe('GisMap', () => {
         return new Promise<Response>((resolve) => { respond = resolve; });
       }
       return Promise.resolve(Response.json({ data: [container] }));
+    });
+    fetchVehicles.mockImplementation((url: string, { signal }: { signal: AbortSignal }) => {
+      if (url.includes('/latest/')) {
+        latestVehicleSignal = signal;
+        return new Promise<Response>((resolve) => { respondWithVehicles = resolve; });
+      }
+      return Promise.resolve(Response.json({ data: [vehicle] }));
     });
 
     const fixture = TestBed.createComponent(GisMap);
@@ -166,6 +189,7 @@ describe('GisMap', () => {
     await vi.waitFor(() => {
       expect(run.value).toBe('latest');
       expect(status()).toContain('Se încarcă datele containerelor');
+      expect(content.querySelector('.vehicle-status')?.textContent).toContain('Se încarcă vehiculele');
     });
     run.value = 'older';
     run.dispatchEvent(new Event('change'));
@@ -173,24 +197,62 @@ describe('GisMap', () => {
       expect(status()).toContain('Platforme active: 1');
       expect(status()).toContain('Containere în filtru: 1');
       expect(content.querySelector('.map-legend')?.textContent).toContain('Prag atins, de la 30%');
+      expect(content.querySelector('.vehicle-status')?.textContent).toContain('Vehicule în filtru: 1 din 1');
     });
     expect(latestSignal?.aborted).toBe(true);
+    expect(latestVehicleSignal?.aborted).toBe(true);
 
     respond(Response.json({ data: [{ ...container, run_id: 'latest', run_platform_id: 'stale-platform' }] }));
+    respondWithVehicles(Response.json({ data: [{ ...vehicle, run_id: 'latest', logical_key: 'stale-vehicle' }] }));
     await fixture.whenStable();
     expect(layers.showOperations.mock.lastCall?.[0]).toMatchObject({
       threshold: 3000, platforms: [{ id: 'older-platform' }],
     });
+    expect(layers.showVehicles.mock.lastCall?.[0]).toEqual([vehicle]);
 
     const fraction = content.querySelectorAll<HTMLSelectElement>('.map-controls select')[1];
     fraction.value = 'PAPER_CARDBOARD';
     fraction.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(status()).toContain('Containere în filtru: 0'));
     expect(layers.setFraction).toHaveBeenLastCalledWith('PAPER_CARDBOARD');
+    expect(content.querySelector('.vehicle-status')?.textContent).toContain('Vehicule în filtru: 0 din 1');
+
+    const toggle = content.querySelector<HTMLInputElement>('.vehicle-toggle input')!;
+    expect(toggle.checked).toBe(true);
+    toggle.click();
+    await vi.waitFor(() => expect(layers.setVehiclesVisible).toHaveBeenLastCalledWith(false));
+    expect(content.querySelector('.vehicle-status')?.textContent).toContain('Marcaje ascunse');
 
     content.querySelector<HTMLButtonElement>('.map-controls button')!.click();
     await vi.waitFor(() => expect(fetchSimulation).toHaveBeenCalledTimes(5));
+    expect(fetchVehicles).toHaveBeenCalledTimes(3);
     expect(run.value).toBe('older');
+  });
+
+  it('shows vehicle API failures and empty results independently of loaded containers', async () => {
+    const run = {
+      run_id: 'active', strategy: 'traditional', status: 'completed',
+      created_at: '2026-01-02T00:00:00Z', threshold_basis_points: 8000,
+    };
+    const container = {
+      run_id: 'active', run_platform_id: 'active-platform', platform_label: 'Platformă test',
+      longitude: 26.02, latitude: 44.44, fraction_code: 'RESIDUAL', volume_ml: '30', capacity_ml: '100',
+    };
+    fetchSimulation.mockImplementation((url: string) =>
+      Promise.resolve(Response.json({ data: url === '/api/v1/runs' ? [run] : [container] })),
+    );
+    fetchVehicles.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const fixture = TestBed.createComponent(GisMap);
+    fixture.componentRef.setInput('operational', true);
+    const content: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => {
+      expect(content.querySelector('.vehicle-status')?.textContent).toContain('Datele vehiculelor nu s-au putut încărca');
+      expect(content.querySelector('.operational-status')?.textContent).toContain('Containere în filtru: 1');
+    });
+    content.querySelector<HTMLButtonElement>('.map-controls button')!.click();
+    await vi.waitFor(() => expect(content.querySelector('.vehicle-status')?.textContent)
+      .toContain('Simularea nu are vehicule'));
+    expect(content.querySelector('arcgis-map arcgis-zoom')).not.toBeNull();
   });
 
   it('shows an operational API error and recovers to an empty state after refresh', async () => {

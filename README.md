@@ -252,6 +252,15 @@ datelor operaționale pentru filtrul curent. Analiza urbană afișează
 harta de referință, iar detaliile amplasamentelor sunt disponibile pe
 ambele pagini.
 
+În Dashboard, marcajele în formă de camion arată poziția și starea
+vehiculelor din simularea selectată. Filtrul **Fracție** se aplică și
+vehiculelor, iar **Afișează vehiculele** le ascunde sau le afișează
+independent de platforme. Harta indică numărul de vehicule din filtru și
+totalul rulării. Un clic pe camion afișează încărcătura, distanța parcursă
+și ultima actualizare simulată. Când mai multe marcaje se suprapun, folosește
+săgețile din popup pentru a parcurge rezultatele. **Actualizează** recitește
+atât containerele, cât și vehiculele.
+
 ## PostgreSQL și importul GIS în T09
 
 Schema privată `wasteoptima` are 17 tabele pe Supabase PostgreSQL 17.12. Cele trei migrații aprobate sunt aplicate. Importul tranzacțional verifică manifestul și datele persistate, iar reimportul aceleiași versiuni returnează același UUID. Restaurarea backupului real a fost verificată într-o instanță izolată.

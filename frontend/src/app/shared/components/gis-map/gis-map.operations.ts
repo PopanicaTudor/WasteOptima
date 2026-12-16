@@ -121,7 +121,7 @@ export function groupContainers(rows: unknown[], runId: string): RunPlatform[] {
   return [...platforms.values()];
 }
 
-async function fetchRows(path: string, signal: AbortSignal): Promise<unknown[]> {
+export async function fetchRows(path: string, signal: AbortSignal): Promise<unknown[]> {
   const response = await fetch(path, { signal });
   if (!response.ok) throw new Error('Simulation API unavailable');
   const body: unknown = await response.json();
