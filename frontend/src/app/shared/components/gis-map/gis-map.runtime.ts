@@ -3,12 +3,15 @@ import ArcgisMapModel from '@arcgis/core/Map.js';
 import arcgisConfig from '@arcgis/core/config.js';
 import { subclass } from '@arcgis/core/core/accessorSupport/decorators.js';
 import SpatialReference from '@arcgis/core/geometry/SpatialReference.js';
+import type Layer from '@arcgis/core/layers/Layer.js';
 import WebTileLayer from '@arcgis/core/layers/WebTileLayer.js';
 import { setAssetPath as setCommonAssetPath } from '@arcgis/common-components';
 import { setAssetPath as setMapAssetPath } from '@arcgis/map-components';
 import type { ArcgisMap } from '@arcgis/map-components/components/arcgis-map';
 import { setAssetPath as setCalciteAssetPath } from '@esri/calcite-components';
 import { MapCenter, SECTOR_6_ZOOM } from './gis-map.config';
+import { createBoundaryLayer, createPlatformLayer } from './gis-map.layers';
+import type { CollectionPlatform } from './gis-map.platforms';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{level}/{col}/{row}.png';
 let sdkReady: Promise<unknown> | undefined;
@@ -39,7 +42,8 @@ function stylesheet(document: Document, url: URL): Promise<void> {
 function configureSdk(document: Document): Promise<unknown> {
   if (!sdkReady) {
     const base = new URL('assets/arcgis/', document.baseURI);
-    arcgisConfig.assetsPath = new URL('core/', base).href;
+    // ArcGIS workers append their own slash when resolving worker chunks.
+    arcgisConfig.assetsPath = new URL('core', base).href;
     setCommonAssetPath(new URL('common/', base));
     setMapAssetPath(new URL('map/', base));
     setCalciteAssetPath(new URL('calcite/', base));
@@ -53,7 +57,23 @@ function configureSdk(document: Document): Promise<unknown> {
   return sdkReady;
 }
 
-export async function initializeMap(element: ArcgisMap, center: MapCenter, signal: AbortSignal): Promise<void> {
+export interface MapLayers {
+  addBoundary(url: string, signal: AbortSignal): Promise<void>;
+  addPlatforms(platforms: CollectionPlatform[], signal: AbortSignal): Promise<void>;
+}
+
+async function addLayer(map: ArcgisMapModel, layer: Layer, signal: AbortSignal, index?: number): Promise<void> {
+  try {
+    await layer.load({ signal });
+    signal.throwIfAborted();
+    map.add(layer, index);
+  } catch (error) {
+    layer.destroy();
+    throw error;
+  }
+}
+
+export async function initializeMap(element: ArcgisMap, center: MapCenter, signal: AbortSignal): Promise<MapLayers> {
   await configureSdk(element.ownerDocument);
   signal.throwIfAborted();
 
@@ -68,7 +88,8 @@ export async function initializeMap(element: ArcgisMap, center: MapCenter, signa
   element.spatialReference = SpatialReference.WebMercator;
   element.center = center;
   element.zoom = SECTOR_6_ZOOM;
-  element.map = new ArcgisMapModel({ basemap: new Basemap({ baseLayers: [layer] }) });
+  const map = new ArcgisMapModel({ basemap: new Basemap({ baseLayers: [layer] }) });
+  element.map = map;
 
   let cancel: () => void = () => {};
   const aborted = new Promise<never>((_, reject) => { cancel = () => reject(signal.reason); });
@@ -78,4 +99,9 @@ export async function initializeMap(element: ArcgisMap, center: MapCenter, signa
   } finally {
     signal.removeEventListener('abort', cancel);
   }
+
+  return {
+    addBoundary: (url, signal) => addLayer(map, createBoundaryLayer(url), signal, 0),
+    addPlatforms: (platforms, signal) => addLayer(map, createPlatformLayer(platforms), signal),
+  };
 }
