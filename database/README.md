@@ -56,6 +56,7 @@ import GIS aprobat sau o restaurare autorizată poate folosi artefactele reale
 | 2 | `0002_simulation_core.sql` | Scenarii, rulări, infrastructură, alocări și nomenclator |
 | 3 | `0003_collection_operations.sql` | Solicitări, trasee, opriri și încercări |
 | 4 | `0004_rest_api_reads.sql` | Acces de citire pentru API la rulări, platformele rulărilor, containere, vehicule și trasee |
+| 5 | `0005_telemetry_persistence.sql` | Istoric de telemetrie și granturi pentru inițializare și actualizarea stării |
 
 Runnerul presupune o schemă deja creată prin bootstrap. Verifică rolul de
 sesiune, trece explicit la proprietar, fixează `search_path` la
@@ -113,7 +114,7 @@ non-superuser. Din rădăcina proiectului, după buildul imaginii GIS:
 | `postgres` | Administratorul bazei găzduite, folosit pentru bootstrap și activarea rolurilor. Fixture-ul găzduit folosește un administrator de test separat. |
 | `wasteoptima_owner` | `NOLOGIN`, proprietar al schemei, obiectelor și registrului |
 | `wasteoptima_migrator` | Login dedicat cu `SET ROLE`, fără moștenire sau drept de administrare a rolului proprietar |
-| `wasteoptima_app` | Login runtime cu `USAGE` pe schemă și `SELECT` explicit pe referințele T09 și, după migrația 0004, pe cele cinci tabele operaționale folosite de API |
+| `wasteoptima_app` | Login comun Flask și worker, cu citire explicită și, după 0005, granturi limitate pentru inițializare și telemetrie |
 
 Rolul de creare are implicit `EXECUTE` revocat pentru `PUBLIC` pe funcțiile
 viitoare. Flask folosește `wasteoptima_app` prin Session pooler cu
@@ -124,6 +125,14 @@ publicarea rămân operațiuni ale migratorului. Contractul găzduit verifică s
 apartenențele și privilegiile mediului, inclusiv drepturile implicite
 `PUBLIC` din baza găzduită. Data API este dezactivat, iar schema este
 exclusă din publicațiile Realtime.
+
+Migrația 0005 acordă `SELECT` pe `telemetry` pentru verificarea
+redelivrărilor. Acordă `INSERT` pe scenarii, rulări, platformele rulării,
+containere, vehicule și istoric. Actualizările sunt acordate doar pe
+coloanele de stare și de ceas din rulări, containere și vehicule.
+Istoricul este unic după UUID-ul mesajului și după combinația rulare,
+tip de entitate, ID entitate și secvență. Noul contract de catalog se
+aplică de la prefixul 5, iar contractele istorice rămân valabile.
 
 ## Validare și import GIS
 
