@@ -23,7 +23,7 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
     </section>
 
     <div class="dashboard-grid">
-      <app-gis-map />
+      <app-gis-map [operational]="true" />
       <section class="surface activity" aria-labelledby="recent-activity">
         <h2 class="panel-heading" id="recent-activity"><app-icon name="activity" />Activitate recentă</h2>
         <app-empty-state icon="history" title="Momentan nu există activitate"

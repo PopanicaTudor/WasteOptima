@@ -1,4 +1,5 @@
-import { createBoundaryLayer, createPlatformLayer } from './gis-map.layers';
+import { createBoundaryLayer, createOperationalLayer, createPlatformLayer, setOperationalFraction } from './gis-map.layers';
+import { groupContainers } from './gis-map.operations';
 import { fetchPlatforms, mapPlatformResponse } from './gis-map.platforms';
 
 const platform = {
@@ -48,11 +49,28 @@ describe('reference layers', () => {
       expect(layer.objectIdField).toBe('source_platform_id');
       expect(layer.geometryType).toBe('point');
       expect(layer.spatialReference.wkid).toBe(4326);
-      expect(layer.popupEnabled).toBe(false);
+      expect(layer.popupEnabled).toBe(true);
       const feature = layer.source.getItemAt(0);
       expect(feature?.geometry).toMatchObject({ longitude: 26.02, latitude: 44.44 });
       expect(feature?.attributes).toEqual({ ...platform, nearest_node_in_scc: 1 });
       expect(layer.fields.find(({ name }) => name === 'routing_node')?.type).toBe('string');
+    } finally {
+      layer.destroy();
+    }
+  });
+
+  it('renders a reference name as text and uses gray symbols in operational mode', () => {
+    const name = '<img src=x onerror=alert(1)>';
+    const layer = createPlatformLayer([{ ...platform, name }], true);
+    try {
+      expect(layer.renderer).toMatchObject({ symbol: { color: { r: 104, g: 114, b: 124 } } });
+      const render = layer.popupTemplate?.content;
+      const feature = layer.source.getItemAt(0);
+      if (typeof render !== 'function' || !feature) throw new Error('Missing reference popup');
+      const content = render({ graphic: feature });
+      expect(content).toBeInstanceOf(HTMLElement);
+      expect((content as HTMLElement).textContent).toContain(name);
+      expect((content as HTMLElement).querySelector('img')).toBeNull();
     } finally {
       layer.destroy();
     }
@@ -70,4 +88,45 @@ describe('reference layers', () => {
       layer.destroy();
     }
   });
+});
+
+it('reuses the operational feature and changes its renderer and popup with the fraction', () => {
+  const row = {
+    run_id: 'run', run_platform_id: 'platform', reference_platform_id: null, platform_label: '<b>Platformă</b>',
+    longitude: 26.02, latitude: 44.44, fraction_code: 'PLASTIC_METAL', capacity_ml: '10000',
+    volume_ml: '0', status: 'available', last_simulated_at: null,
+  };
+  const data = {
+    threshold: 7500,
+    platforms: groupContainers([row, { ...row, fraction_code: 'RESIDUAL', volume_ml: '8000' }], 'run'),
+  };
+  const layer = createOperationalLayer(data, 'all');
+  try {
+    const feature = layer.source.getItemAt(0);
+    if (!feature) throw new Error('Missing operational feature');
+    const popup = () => {
+      const render = layer.popupTemplate?.content;
+      if (typeof render !== 'function') throw new Error('Missing operational popup');
+      return render({ graphic: feature }) as HTMLElement;
+    };
+    expect(layer.source.length).toBe(1);
+    expect(feature.attributes).toMatchObject({ fill_all: 'threshold', fill_PLASTIC_METAL: 'low', fill_BIODEGRADABLE: 'unavailable' });
+    expect(popup().querySelectorAll('h4')).toHaveLength(2);
+    expect(popup().textContent).toContain('<b>Platformă</b>');
+    expect(popup().querySelector('b')).toBeNull();
+
+    setOperationalFraction(layer, data, 'PLASTIC_METAL');
+    expect(layer.source.getItemAt(0)).toBe(feature);
+    expect(layer.renderer).toMatchObject({ field: 'fill_PLASTIC_METAL' });
+    expect(popup().querySelector('h4')?.textContent).toBe('Plastic și metal');
+    expect(popup().querySelectorAll('h4')).toHaveLength(1);
+    expect(popup().textContent).toContain('0 L');
+    expect(popup().textContent).toContain('0%');
+    expect(popup().textContent).toContain('Indisponibil');
+
+    setOperationalFraction(layer, data, 'BIODEGRADABLE');
+    expect(popup().textContent).toContain('Nu există un container pentru fracția selectată');
+  } finally {
+    layer.destroy();
+  }
 });

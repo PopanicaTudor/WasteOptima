@@ -29,16 +29,22 @@ describe('GIS map configuration', () => {
 
 describe('GisMap', () => {
   const initialize = vi.fn();
-  const layers = { addBoundary: vi.fn(), addPlatforms: vi.fn() };
+  const layers = { addBoundary: vi.fn(), addPlatforms: vi.fn(), showOperations: vi.fn(), setFraction: vi.fn() };
   const fetchReference = vi.fn();
+  const fetchSimulation = vi.fn();
   beforeEach(() => {
     layers.addBoundary.mockReset().mockResolvedValue(undefined);
     layers.addPlatforms.mockReset().mockResolvedValue(undefined);
+    layers.showOperations.mockReset().mockResolvedValue(undefined);
+    layers.setFraction.mockReset();
+    fetchSimulation.mockReset().mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
     fetchReference.mockReset().mockResolvedValue(Response.json({ data: [] }));
     initialize.mockReset().mockResolvedValue(layers);
-    vi.stubGlobal('fetch', (url: string | URL) =>
-      url === '/api/v1/gis/platforms' ? fetchReference() : Promise.resolve(new Response(null, { status: 404 })),
-    );
+    vi.stubGlobal('fetch', (url: string | URL, options: RequestInit) => {
+      if (url === '/api/v1/gis/platforms') return fetchReference();
+      if (typeof url === 'string' && url.startsWith('/api/v1/runs')) return fetchSimulation(url, options);
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
     TestBed.configureTestingModule({
       imports: [GisMap],
       providers: [{ provide: GIS_MAP_LOADER, useValue: initialize }],
@@ -61,6 +67,8 @@ describe('GisMap', () => {
     await vi.waitFor(() => expect(content.querySelector('.map-layer-status')?.textContent).toContain('0 platforme'));
     expect(layers.addPlatforms).not.toHaveBeenCalled();
     expect(content.querySelector('arcgis-map arcgis-zoom')).not.toBeNull();
+    expect(content.querySelector('.map-controls')).toBeNull();
+    expect(fetchSimulation).not.toHaveBeenCalled();
     expect(content.querySelector('.map-credit a')?.getAttribute('href'))
       .toBe('https://www.openstreetmap.org/copyright');
   });
@@ -126,5 +134,74 @@ describe('GisMap', () => {
     fixture.destroy();
     expect(signal.aborted).toBe(true);
     expect(cleanup).toHaveBeenCalledOnce();
+  });
+
+  it('selects the latest run and ignores a late response from a previous selection', async () => {
+    const latest = {
+      run_id: 'latest', strategy: 'traditional', status: 'completed',
+      created_at: '2026-01-02T00:00:00Z', threshold_basis_points: 8000,
+    };
+    const older = { ...latest, run_id: 'older', created_at: '2026-01-01T00:00:00Z', threshold_basis_points: 3000 };
+    const container = {
+      run_id: 'older', run_platform_id: 'older-platform', platform_label: 'Platformă test',
+      longitude: 26.02, latitude: 44.44, fraction_code: 'RESIDUAL', volume_ml: '30', capacity_ml: '100',
+    };
+    let respond!: (response: Response) => void;
+    let latestSignal: AbortSignal | undefined;
+    fetchSimulation.mockImplementation((url: string, { signal }: { signal: AbortSignal }) => {
+      if (url === '/api/v1/runs') return Promise.resolve(Response.json({ data: [latest, older] }));
+      if (url.includes('/latest/')) {
+        latestSignal = signal;
+        return new Promise<Response>((resolve) => { respond = resolve; });
+      }
+      return Promise.resolve(Response.json({ data: [container] }));
+    });
+
+    const fixture = TestBed.createComponent(GisMap);
+    fixture.componentRef.setInput('operational', true);
+    await fixture.whenStable();
+    const content: HTMLElement = fixture.nativeElement;
+    const status = () => content.querySelector('.operational-status')?.textContent;
+    const run = content.querySelector<HTMLSelectElement>('.map-controls select')!;
+    await vi.waitFor(() => {
+      expect(run.value).toBe('latest');
+      expect(status()).toContain('Se încarcă datele containerelor');
+    });
+    run.value = 'older';
+    run.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => {
+      expect(status()).toContain('Platforme active: 1');
+      expect(status()).toContain('Containere în filtru: 1');
+      expect(content.querySelector('.map-legend')?.textContent).toContain('Prag atins, de la 30%');
+    });
+    expect(latestSignal?.aborted).toBe(true);
+
+    respond(Response.json({ data: [{ ...container, run_id: 'latest', run_platform_id: 'stale-platform' }] }));
+    await fixture.whenStable();
+    expect(layers.showOperations.mock.lastCall?.[0]).toMatchObject({
+      threshold: 3000, platforms: [{ id: 'older-platform' }],
+    });
+
+    const fraction = content.querySelectorAll<HTMLSelectElement>('.map-controls select')[1];
+    fraction.value = 'PAPER_CARDBOARD';
+    fraction.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(status()).toContain('Containere în filtru: 0'));
+    expect(layers.setFraction).toHaveBeenLastCalledWith('PAPER_CARDBOARD');
+
+    content.querySelector<HTMLButtonElement>('.map-controls button')!.click();
+    await vi.waitFor(() => expect(fetchSimulation).toHaveBeenCalledTimes(5));
+    expect(run.value).toBe('older');
+  });
+
+  it('shows an operational API error and recovers to an empty state after refresh', async () => {
+    fetchSimulation.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const fixture = TestBed.createComponent(GisMap);
+    fixture.componentRef.setInput('operational', true);
+    const content: HTMLElement = fixture.nativeElement;
+    const status = () => content.querySelector('.operational-status')?.textContent;
+    await vi.waitFor(() => expect(status()).toContain('Lista simulărilor nu s-a putut încărca'));
+    expect(content.querySelector('arcgis-map arcgis-zoom')).not.toBeNull();
+    content.querySelector<HTMLButtonElement>('.map-controls button')!.click();
+    await vi.waitFor(() => expect(status()).toContain('Nu există simulări disponibile'));
   });
 });

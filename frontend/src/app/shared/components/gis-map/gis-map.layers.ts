@@ -3,7 +3,13 @@ import Point from '@arcgis/core/geometry/Point.js';
 import SpatialReference from '@arcgis/core/geometry/SpatialReference.js';
 import FeatureLayer from '@arcgis/core/layers/FeatureLayer.js';
 import GeoJSONLayer from '@arcgis/core/layers/GeoJSONLayer.js';
+import UniqueValueRenderer from '@arcgis/core/renderers/UniqueValueRenderer.js';
+import SimpleMarkerSymbol from '@arcgis/core/symbols/SimpleMarkerSymbol.js';
+import {
+  FILL_COLORS, FRACTION_OPTIONS, FractionFilter, RunMapData, classifyFill, platformFill,
+} from './gis-map.operations';
 import type { CollectionPlatform } from './gis-map.platforms';
+import { operationalPopup, referencePopup } from './gis-map.popups';
 
 export function createBoundaryLayer(url: string): GeoJSONLayer {
   return new GeoJSONLayer({
@@ -22,7 +28,7 @@ export function createBoundaryLayer(url: string): GeoJSONLayer {
   });
 }
 
-export function createPlatformLayer(platforms: CollectionPlatform[]): FeatureLayer {
+export function createPlatformLayer(platforms: CollectionPlatform[], operational = false): FeatureLayer {
   const source = platforms.map((platform) => new Graphic({
     geometry: new Point({
       longitude: platform.longitude,
@@ -52,16 +58,62 @@ export function createPlatformLayer(platforms: CollectionPlatform[]): FeatureLay
       { name: 'routable_road_distance_m', type: 'double' },
       { name: 'routing_node_distance_m', type: 'double' },
     ],
-    popupEnabled: false,
+    popupTemplate: referencePopup(),
     renderer: {
       type: 'simple',
       symbol: {
         type: 'simple-marker',
         style: 'circle',
-        color: '#126b5c',
+        color: operational ? FILL_COLORS.unavailable : '#126b5c',
         size: 7,
         outline: { color: '#ffffff', width: 1 },
       },
     },
   });
+}
+
+function operationalSymbol(color: string): SimpleMarkerSymbol {
+  return new SimpleMarkerSymbol({ color, size: 12, outline: { color: '#253139', width: 1.25 } });
+}
+
+export function setOperationalFraction(layer: FeatureLayer, data: RunMapData, fraction: FractionFilter): void {
+  layer.renderer = new UniqueValueRenderer({
+    field: `fill_${fraction}`,
+    defaultSymbol: operationalSymbol(FILL_COLORS.unavailable),
+    uniqueValueInfos: Object.entries(FILL_COLORS).map(([value, color]) => ({ value, symbol: operationalSymbol(color) })),
+  });
+  layer.popupTemplate = operationalPopup(data, fraction);
+}
+
+export function createOperationalLayer(data: RunMapData, fraction: FractionFilter): FeatureLayer {
+  const source = data.platforms.map((platform, index) => new Graphic({
+    geometry: new Point({
+      longitude: platform.longitude, latitude: platform.latitude, spatialReference: SpatialReference.WGS84,
+    }),
+    attributes: {
+      object_id: index + 1,
+      run_platform_id: platform.id,
+      reference_platform_id: platform.referenceId,
+      platform_label: platform.label,
+      ...Object.fromEntries(FRACTION_OPTIONS.map((option) => [
+        `fill_${option}`, classifyFill(platformFill(platform, option), data.threshold),
+      ])),
+    },
+  }));
+  const layer = new FeatureLayer({
+    title: 'Platforme active în simulare',
+    source,
+    objectIdField: 'object_id',
+    geometryType: 'point',
+    spatialReference: SpatialReference.WGS84,
+    fields: [
+      { name: 'object_id', type: 'oid' },
+      { name: 'run_platform_id', type: 'string' },
+      { name: 'reference_platform_id', type: 'integer' },
+      { name: 'platform_label', type: 'string' },
+      ...FRACTION_OPTIONS.map((option) => ({ name: `fill_${option}`, type: 'string' as const })),
+    ],
+  });
+  setOperationalFraction(layer, data, fraction);
+  return layer;
 }

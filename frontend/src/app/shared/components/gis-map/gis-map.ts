@@ -1,10 +1,14 @@
 import {
-  afterNextRender, ChangeDetectionStrategy, Component, CUSTOM_ELEMENTS_SCHEMA, DestroyRef,
-  ElementRef, inject, InjectionToken, isDevMode, signal, viewChild,
+  afterNextRender, ChangeDetectionStrategy, Component, computed, CUSTOM_ELEMENTS_SCHEMA, DestroyRef,
+  effect, ElementRef, inject, InjectionToken, input, isDevMode, signal, viewChild,
 } from '@angular/core';
 import type { ArcgisMap } from '@arcgis/map-components/components/arcgis-map';
 import { Icon } from '../icon/icon';
 import { loadMapCenter } from './gis-map.config';
+import {
+  FILL_COLORS, FRACTION_LABELS, FRACTION_OPTIONS, FractionFilter, RunMapData, SimulationRun,
+  fetchRunMap, fetchRuns, formatFill, matchingContainers, runLabel,
+} from './gis-map.operations';
 import { fetchPlatforms } from './gis-map.platforms';
 import type { MapLayers } from './gis-map.runtime';
 
@@ -20,6 +24,31 @@ export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtim
   template: `
     <section class="surface" aria-label="Hartă">
       <h2 class="panel-heading"><app-icon name="map" />Hartă</h2>
+      @if (operational()) {
+        <div class="map-controls">
+          <label>
+            Simulare
+            <select #runSelect [value]="selectedRunId()" (change)="selectRun(runSelect.value)"
+                    [disabled]="runsState() === 'loading' || !runs().length">
+              @if (!runs().length) {
+                <option value="">{{ runsState() === 'loading' ? 'Se încarcă…' : 'Nicio simulare disponibilă' }}</option>
+              }
+              @for (run of runs(); track run.run_id) {
+                <option [value]="run.run_id" [selected]="run.run_id === selectedRunId()">{{ runLabel(run) }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Fracție
+            <select #fractionSelect [value]="fraction()" (change)="selectFraction(fractionSelect.value)">
+              @for (choice of fractions; track choice) {
+                <option [value]="choice">{{ choice === 'all' ? 'Toate fracțiile' : fractionLabels[choice] }}</option>
+              }
+            </select>
+          </label>
+          <button type="button" (click)="refresh()" [disabled]="runsState() === 'loading'">Actualizează</button>
+        </div>
+      }
       <div class="map-frame">
         @if (state() !== 'error') {
           <arcgis-map #map aria-label="Hartă interactivă a Sectorului 6">
@@ -35,6 +64,46 @@ export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtim
           </p>
         }
       </div>
+      @if (operational()) {
+        <p role="status" class="map-layer-status operational-status">
+          @if (runsState() === 'loading') {
+            Se încarcă lista simulărilor…
+          } @else if (runsState() === 'error') {
+            Lista simulărilor nu s-a putut încărca.
+          } @else if (!runs().length) {
+            Nu există simulări disponibile.
+          } @else if (containersState() === 'loading') {
+            Se încarcă datele containerelor…
+          } @else if (containersState() === 'error') {
+            Datele containerelor nu s-au putut încărca.
+          } @else if (runMap(); as data) {
+            @if (data.platforms.length === 0) {
+              0 platforme active · 0 containere. Simularea nu are containere.
+            } @else {
+              Platforme active: {{ data.platforms.length }} · Containere în filtru: {{ filteredCount() }}
+              @if (filteredCount() === 0) { · Niciun container pentru fracția selectată. }
+              @if (operationalLayerError()) { · Stratul operațional nu s-a putut afișa. }
+            }
+          }
+        </p>
+        <div class="map-legend" aria-label="Legendă pentru gradul de umplere">
+          <strong>Grad de umplere</strong>
+          <ul>
+            <li><span [style.background]="colors.unavailable"></span>Fără date operaționale</li>
+            @if (selectedRun(); as run) {
+              @let threshold = run.threshold_basis_points;
+              <li><span [style.background]="colors.low"></span>Sub {{ formatFill(threshold < 5000 ? threshold : 5000) }}</li>
+              @if (threshold > 5000) {
+                <li><span [style.background]="colors.medium"></span>50% până la sub {{ formatFill(threshold) }}</li>
+              }
+              @if (threshold < 10000) {
+                <li><span [style.background]="colors.threshold"></span>Prag atins, de la {{ formatFill(threshold) }} până la sub 100%</li>
+              }
+              <li><span [style.background]="colors.full"></span>100% plin</li>
+            }
+          </ul>
+        </div>
+      }
       @let count = platformState();
       @if (state() === 'ready') {
         <p role="status" class="map-layer-status">
@@ -63,17 +132,109 @@ export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtim
   styleUrl: './gis-map.scss',
 })
 export class GisMap {
+  readonly operational = input(false);
   protected readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly platformState = signal<number | 'loading' | 'error'>('loading');
   protected readonly boundaryUnavailable = signal(false);
+  protected readonly fractions = FRACTION_OPTIONS;
+  protected readonly fractionLabels = FRACTION_LABELS;
+  protected readonly colors = FILL_COLORS;
+  protected readonly formatFill = formatFill;
+  protected readonly runLabel = runLabel;
+  protected readonly runs = signal<SimulationRun[]>([]);
+  protected readonly runsState = signal<'loading' | 'ready' | 'error'>('loading');
+  protected readonly containersState = signal<'loading' | 'ready' | 'error'>('loading');
+  protected readonly selectedRunId = signal('');
+  protected readonly selectedRun = computed(() => this.runs().find((run) => run.run_id === this.selectedRunId()));
+  protected readonly fraction = signal<FractionFilter>('all');
+  protected readonly runMap = signal<RunMapData | null>(null);
+  protected readonly filteredCount = computed(() => this.runMap()?.platforms.reduce(
+    (count, platform) => count + matchingContainers(platform, this.fraction()).length, 0,
+  ) ?? 0);
+  protected readonly operationalLayerError = signal(false);
+  private readonly layers = signal<MapLayers | null>(null);
+  private runRequest?: AbortController;
   private readonly map = viewChild.required<ElementRef<ArcgisMap>>('map');
   private readonly initialize = inject(GIS_MAP_LOADER);
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     const controller = new AbortController();
-    this.destroyRef.onDestroy(() => controller.abort());
-    afterNextRender(() => void this.load(controller));
+    this.destroyRef.onDestroy(() => {
+      controller.abort();
+      this.runRequest?.abort();
+    });
+    afterNextRender(() => {
+      void this.load(controller);
+      if (this.operational()) void this.refresh();
+    });
+    effect((onCleanup) => {
+      const layers = this.layers();
+      if (!this.operational() || !layers) return;
+      const request = new AbortController();
+      onCleanup(() => request.abort());
+      const signal = AbortSignal.any([controller.signal, request.signal, AbortSignal.timeout(10_000)]);
+      this.operationalLayerError.set(false);
+      void layers.showOperations(this.runMap(), signal).catch(() => {
+        if (!request.signal.aborted) this.operationalLayerError.set(true);
+      });
+    });
+    effect(() => {
+      if (this.operational()) this.layers()?.setFraction(this.fraction());
+    });
+  }
+
+  protected async refresh(): Promise<void> {
+    const request = this.beginRunRequest();
+    this.runsState.set('loading');
+    let runs: SimulationRun[];
+    try {
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
+      runs = await fetchRuns(signal);
+      signal.throwIfAborted();
+    } catch {
+      if (!request.signal.aborted) this.runsState.set('error');
+      return;
+    }
+
+    this.runs.set(runs);
+    const run = runs.find((option) => option.run_id === this.selectedRunId()) ?? runs[0];
+    this.selectedRunId.set(run?.run_id ?? '');
+    this.runsState.set('ready');
+    if (run) await this.loadContainers(run, request.signal);
+  }
+
+  protected selectRun(id: string): void {
+    const run = this.runs().find((candidate) => candidate.run_id === id);
+    if (!run || id === this.selectedRunId()) return;
+    this.selectedRunId.set(id);
+    this.runsState.set('ready');
+    void this.loadContainers(run, this.beginRunRequest().signal);
+  }
+
+  protected selectFraction(value: string): void {
+    const fraction = FRACTION_OPTIONS.find((option) => option === value);
+    if (fraction) this.fraction.set(fraction);
+  }
+
+  private beginRunRequest(): AbortController {
+    this.runRequest?.abort();
+    this.runRequest = new AbortController();
+    this.runMap.set(null);
+    this.containersState.set('loading');
+    return this.runRequest;
+  }
+
+  private async loadContainers(run: SimulationRun, signal: AbortSignal): Promise<void> {
+    try {
+      const request = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+      const data = await fetchRunMap(run, request);
+      request.throwIfAborted();
+      this.runMap.set(data);
+      this.containersState.set('ready');
+    } catch {
+      if (!signal.aborted) this.containersState.set('error');
+    }
   }
 
   private async load(controller: AbortController): Promise<void> {
@@ -89,8 +250,9 @@ export class GisMap {
     try {
       const center = await loadMapCenter(baseUrl, localAssets, controller.signal);
       controller.signal.throwIfAborted();
-      const layers = await this.initialize(element, center, controller.signal);
+      const layers = await this.initialize(element, center, controller.signal, this.operational());
       controller.signal.throwIfAborted();
+      this.layers.set(layers);
       this.state.set('ready');
       if (localAssets) void this.loadBoundary(layers, baseUrl, controller.signal);
       void this.loadPlatforms(layers, controller.signal);
