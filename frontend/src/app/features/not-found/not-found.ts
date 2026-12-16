@@ -8,7 +8,7 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header title="Pagină negăsită" description="Adresa accesată nu corespunde unei pagini din WasteOptima." />
-    <a routerLink="/dashboard"><app-icon name="arrow-left" /> Înapoi la dashboard</a>
+    <a routerLink="/"><app-icon name="arrow-left" /> Înapoi la pagina principală</a>
   `,
   styles: `
     a {
