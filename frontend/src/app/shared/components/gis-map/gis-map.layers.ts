@@ -9,7 +9,8 @@ import {
   FILL_COLORS, FRACTION_OPTIONS, FractionFilter, RunMapData, classifyFill, platformFill,
 } from './gis-map.operations';
 import type { CollectionPlatform } from './gis-map.platforms';
-import { operationalPopup, referencePopup } from './gis-map.popups';
+import { operationalPopup, referencePopup, vehiclePopup } from './gis-map.popups';
+import { RunVehicle, VEHICLE_STATUSES } from './gis-map.vehicles';
 
 export function createBoundaryLayer(url: string): GeoJSONLayer {
   return new GeoJSONLayer({
@@ -116,4 +117,52 @@ export function createOperationalLayer(data: RunMapData, fraction: FractionFilte
   });
   setOperationalFraction(layer, data, fraction);
   return layer;
+}
+
+const TRUCK_PATH = 'M2 5H14V8H18L22 12V17H20L18.6 20H15.4L14 17H9L7.6 20H4.4L3 17H2Z M15 10V13H20L17 10Z';
+
+export function vehicleFractionExpression(fraction: FractionFilter): string {
+  return fraction === 'all' ? '' : `fraction_code = '${fraction}'`;
+}
+
+export function createVehicleLayer(vehicles: RunVehicle[], fraction: FractionFilter): FeatureLayer {
+  const source = vehicles.map((vehicle, index) => new Graphic({
+    geometry: new Point({
+      longitude: vehicle.longitude, latitude: vehicle.latitude, spatialReference: SpatialReference.WGS84,
+    }),
+    attributes: { ...vehicle, object_id: index + 1 },
+  }));
+  return new FeatureLayer({
+    title: 'Vehicule de colectare',
+    source,
+    objectIdField: 'object_id',
+    geometryType: 'point',
+    spatialReference: SpatialReference.WGS84,
+    definitionExpression: vehicleFractionExpression(fraction),
+    fields: [
+      { name: 'object_id', type: 'oid' },
+      { name: 'run_id', type: 'string' },
+      { name: 'vehicle_id', type: 'string' },
+      { name: 'logical_key', type: 'string' },
+      { name: 'fraction_code', type: 'string' },
+      { name: 'longitude', type: 'double' },
+      { name: 'latitude', type: 'double' },
+      { name: 'capacity_ml', type: 'string' },
+      { name: 'load_ml', type: 'string' },
+      { name: 'distance_travelled_mm', type: 'string' },
+      { name: 'status', type: 'string' },
+      { name: 'last_simulated_at', type: 'string' },
+    ],
+    renderer: {
+      type: 'unique-value',
+      field: 'status',
+      uniqueValueInfos: Object.entries(VEHICLE_STATUSES).map(([value, { label, color }]) => ({
+        value, label,
+        symbol: new SimpleMarkerSymbol({
+          style: 'path', path: TRUCK_PATH, size: 23, color, outline: { color: '#ffffff', width: 1.25 },
+        }),
+      })),
+    },
+    popupTemplate: vehiclePopup(),
+  });
 }

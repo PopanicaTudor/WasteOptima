@@ -2,16 +2,18 @@ import PopupTemplate from '@arcgis/core/PopupTemplate.js';
 import {
   FRACTION_LABELS, FractionFilter, RunMapData, formatFill, formatRunTime, matchingContainers,
 } from './gis-map.operations';
+import { RunVehicle, VEHICLE_STATUSES, vehicleLoadBasisPoints } from './gis-map.vehicles';
 
 const unavailable = 'Indisponibil';
 const coordinates = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 6 });
 const meters = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 2 });
-const wholeLiters = new Intl.NumberFormat('ro-RO');
+const wholeUnits = new Intl.NumberFormat('ro-RO');
 
-function liters(value: bigint | null): string {
+function formatUnits(value: bigint | null, decimalPlaces: number, unit: string): string {
   if (value === null) return unavailable;
-  const fraction = String(value % 1000n).padStart(3, '0').replace(/0+$/, '');
-  return `${wholeLiters.format(value / 1000n)}${fraction ? ',' + fraction : ''} L`;
+  const divisor = 10n ** BigInt(decimalPlaces);
+  const fraction = String(value % divisor).padStart(decimalPlaces, '0').replace(/0+$/, '');
+  return `${wholeUnits.format(value / divisor)}${fraction ? ',' + fraction : ''} ${unit}`;
 }
 
 function rows(content: HTMLElement, fields: [string, string][]): void {
@@ -77,8 +79,8 @@ export function operationalPopup(data: RunMapData, fraction: FractionFilter): Po
         const statusLabel = status === 'available' ? 'Disponibil' : status === 'out_of_service' ? 'Scos din funcțiune' : unavailable;
         const thresholdStatus = fill === null ? unavailable : fill >= data.threshold ? 'Atins' : 'Neatins';
         rows(section, [
-          ['Volum curent', liters(container.volumeMl)],
-          ['Capacitate', liters(container.capacityMl)],
+          ['Volum curent', formatUnits(container.volumeMl, 3, 'L')],
+          ['Capacitate', formatUnits(container.capacityMl, 3, 'L')],
           ['Grad de umplere', fill === null ? unavailable : formatFill(fill)],
           ['Stare container', statusLabel],
           ['Ultima actualizare simulată', formatRunTime(container.simulatedAt)],
@@ -86,6 +88,32 @@ export function operationalPopup(data: RunMapData, fraction: FractionFilter): Po
         ]);
         content.append(section);
       }
+      return content;
+    },
+  });
+}
+
+export function vehiclePopup(): PopupTemplate {
+  return new PopupTemplate({
+    title: 'Vehicul de colectare',
+    outFields: ['*'],
+    content: ({ graphic }) => {
+      const vehicle = graphic.attributes as RunVehicle;
+      const load = vehicleLoadBasisPoints(vehicle);
+      const content = document.createElement('div');
+      rows(content, [
+        ['Cheie vehicul', vehicle.logical_key],
+        ['ID vehicul', vehicle.vehicle_id],
+        ['Fracție', FRACTION_LABELS[vehicle.fraction_code]],
+        ['Latitudine', coordinates.format(vehicle.latitude)],
+        ['Longitudine', coordinates.format(vehicle.longitude)],
+        ['Capacitate', formatUnits(BigInt(vehicle.capacity_ml), 3, 'L')],
+        ['Încărcătură curentă', formatUnits(BigInt(vehicle.load_ml), 3, 'L')],
+        ['Grad de încărcare', load === null ? unavailable : formatFill(load)],
+        ['Stare', VEHICLE_STATUSES[vehicle.status].label],
+        ['Distanță parcursă', formatUnits(BigInt(vehicle.distance_travelled_mm), 6, 'km')],
+        ['Ultima actualizare simulată', formatRunTime(vehicle.last_simulated_at)],
+      ]);
       return content;
     },
   });

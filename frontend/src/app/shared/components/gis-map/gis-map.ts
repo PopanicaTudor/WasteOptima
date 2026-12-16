@@ -11,6 +11,7 @@ import {
 } from './gis-map.operations';
 import { fetchPlatforms } from './gis-map.platforms';
 import type { MapLayers } from './gis-map.runtime';
+import { fetchRunVehicles, matchingVehicles, RunVehicle, VEHICLE_STATUSES } from './gis-map.vehicles';
 
 export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtime').initializeMap>('GIS map loader', {
   factory: () => async (...args) => (await import('./gis-map.runtime')).initializeMap(...args),
@@ -47,6 +48,11 @@ export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtim
             </select>
           </label>
           <button type="button" (click)="refresh()" [disabled]="runsState() === 'loading'">Actualizează</button>
+          <label class="vehicle-toggle">
+            <input #vehicleToggle type="checkbox" [checked]="vehiclesVisible()"
+                   (change)="vehiclesVisible.set(vehicleToggle.checked)">
+            Afișează vehiculele
+          </label>
         </div>
       }
       <div class="map-frame">
@@ -103,6 +109,31 @@ export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtim
             }
           </ul>
         </div>
+        @if (runsState() === 'ready' && selectedRunId()) {
+          @let vehicles = runVehicles();
+          <p role="status" class="map-layer-status operational-status vehicle-status">
+            @if (vehicles === 'loading') {
+              Se încarcă vehiculele…
+            } @else if (vehicles === 'error') {
+              Datele vehiculelor nu s-au putut încărca.
+            } @else {
+              Vehicule în filtru: {{ filteredVehicleCount() }} din {{ vehicles.length }}
+              @if (!vehicles.length) { · Simularea nu are vehicule. }
+              @else if (!vehiclesVisible()) { · Marcaje ascunse. }
+              @if (vehicleLayerError()) { · Stratul de vehicule nu s-a putut afișa. }
+            }
+          </p>
+        }
+        @if (vehiclesVisible()) {
+          <div class="map-legend vehicle-legend" aria-label="Legendă pentru starea vehiculelor">
+            <strong>Starea vehiculelor</strong>
+            <ul>
+              @for (status of vehicleStatuses; track status.label) {
+                <li><app-icon name="truck" [style.color]="status.color" />{{ status.label }}</li>
+              }
+            </ul>
+          </div>
+        }
       }
       @let count = platformState();
       @if (state() === 'ready') {
@@ -152,6 +183,14 @@ export class GisMap {
     (count, platform) => count + matchingContainers(platform, this.fraction()).length, 0,
   ) ?? 0);
   protected readonly operationalLayerError = signal(false);
+  protected readonly runVehicles = signal<RunVehicle[] | 'loading' | 'error'>('loading');
+  protected readonly vehiclesVisible = signal(true);
+  protected readonly vehicleStatuses = Object.values(VEHICLE_STATUSES);
+  protected readonly filteredVehicleCount = computed(() => {
+    const vehicles = this.runVehicles();
+    return Array.isArray(vehicles) ? matchingVehicles(vehicles, this.fraction()).length : 0;
+  });
+  protected readonly vehicleLayerError = signal(false);
   private readonly layers = signal<MapLayers | null>(null);
   private runRequest?: AbortController;
   private readonly map = viewChild.required<ElementRef<ArcgisMap>>('map');
@@ -182,6 +221,21 @@ export class GisMap {
     effect(() => {
       if (this.operational()) this.layers()?.setFraction(this.fraction());
     });
+    effect((onCleanup) => {
+      const layers = this.layers();
+      if (!this.operational() || !layers) return;
+      const request = new AbortController();
+      onCleanup(() => request.abort());
+      const signal = AbortSignal.any([controller.signal, request.signal, AbortSignal.timeout(10_000)]);
+      const data = this.runVehicles();
+      this.vehicleLayerError.set(false);
+      void layers.showVehicles(Array.isArray(data) ? data : [], signal).catch(() => {
+        if (!request.signal.aborted) this.vehicleLayerError.set(true);
+      });
+    });
+    effect(() => {
+      if (this.operational()) this.layers()?.setVehiclesVisible(this.vehiclesVisible());
+    });
   }
 
   protected async refresh(): Promise<void> {
@@ -201,7 +255,7 @@ export class GisMap {
     const run = runs.find((option) => option.run_id === this.selectedRunId()) ?? runs[0];
     this.selectedRunId.set(run?.run_id ?? '');
     this.runsState.set('ready');
-    if (run) await this.loadContainers(run, request.signal);
+    if (run) await this.loadRunData(run, request.signal);
   }
 
   protected selectRun(id: string): void {
@@ -209,7 +263,7 @@ export class GisMap {
     if (!run || id === this.selectedRunId()) return;
     this.selectedRunId.set(id);
     this.runsState.set('ready');
-    void this.loadContainers(run, this.beginRunRequest().signal);
+    void this.loadRunData(run, this.beginRunRequest().signal);
   }
 
   protected selectFraction(value: string): void {
@@ -222,7 +276,23 @@ export class GisMap {
     this.runRequest = new AbortController();
     this.runMap.set(null);
     this.containersState.set('loading');
+    this.runVehicles.set('loading');
     return this.runRequest;
+  }
+
+  private async loadRunData(run: SimulationRun, signal: AbortSignal): Promise<void> {
+    await Promise.all([this.loadContainers(run, signal), this.loadVehicles(run.run_id, signal)]);
+  }
+
+  private async loadVehicles(runId: string, signal: AbortSignal): Promise<void> {
+    try {
+      const request = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+      const vehicles = await fetchRunVehicles(runId, request);
+      request.throwIfAborted();
+      this.runVehicles.set(vehicles);
+    } catch {
+      if (!signal.aborted) this.runVehicles.set('error');
+    }
   }
 
   private async loadContainers(run: SimulationRun, signal: AbortSignal): Promise<void> {

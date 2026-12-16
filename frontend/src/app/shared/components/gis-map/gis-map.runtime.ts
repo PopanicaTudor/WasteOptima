@@ -11,9 +11,13 @@ import { setAssetPath as setMapAssetPath } from '@arcgis/map-components';
 import type { ArcgisMap } from '@arcgis/map-components/components/arcgis-map';
 import { setAssetPath as setCalciteAssetPath } from '@esri/calcite-components';
 import { MapCenter, SECTOR_6_ZOOM } from './gis-map.config';
-import { createBoundaryLayer, createOperationalLayer, createPlatformLayer, setOperationalFraction } from './gis-map.layers';
+import {
+  createBoundaryLayer, createOperationalLayer, createPlatformLayer, createVehicleLayer,
+  setOperationalFraction, vehicleFractionExpression,
+} from './gis-map.layers';
 import type { FractionFilter, RunMapData } from './gis-map.operations';
 import type { CollectionPlatform } from './gis-map.platforms';
+import type { RunVehicle } from './gis-map.vehicles';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{level}/{col}/{row}.png';
 let sdkReady: Promise<unknown> | undefined;
@@ -63,7 +67,9 @@ export interface MapLayers {
   addBoundary(url: string, signal: AbortSignal): Promise<void>;
   addPlatforms(platforms: CollectionPlatform[], signal: AbortSignal): Promise<void>;
   showOperations(data: RunMapData | null, signal: AbortSignal): Promise<void>;
+  showVehicles(data: RunVehicle[], signal: AbortSignal): Promise<void>;
   setFraction(fraction: FractionFilter): void;
+  setVehiclesVisible(visible: boolean): void;
 }
 
 async function addLayer(map: ArcgisMapModel, layer: Layer, signal: AbortSignal, index?: number): Promise<void> {
@@ -107,12 +113,18 @@ export async function initializeMap(
   }
 
   let operations: { layer: FeatureLayer; data: RunMapData } | undefined;
+  let vehicles: FeatureLayer | undefined;
+  let vehiclesVisible = true;
   let fraction: FractionFilter = 'all';
+  const placeVehiclesOnTop = () => {
+    if (vehicles) map.reorder(vehicles, map.layers.length - 1);
+  };
   return {
     addBoundary: (url, signal) => addLayer(map, createBoundaryLayer(url), signal, 0),
     async addPlatforms(platforms, signal) {
       await addLayer(map, createPlatformLayer(platforms, operational), signal);
       if (operations) map.reorder(operations.layer, map.layers.length - 1);
+      placeVehiclesOnTop();
     },
     async showOperations(data, signal) {
       if (operations) {
@@ -133,13 +145,43 @@ export async function initializeMap(
       }
       if (fraction !== initialFraction) setOperationalFraction(layer, data, fraction);
       operations = { layer, data };
+      placeVehiclesOnTop();
+    },
+    async showVehicles(data, signal) {
+      if (vehicles) {
+        void element.closePopup().catch(() => undefined);
+        map.remove(vehicles);
+        vehicles.destroy();
+        vehicles = undefined;
+      }
+      if (!data.length) return;
+
+      const layer = createVehicleLayer(data, fraction);
+      layer.visible = vehiclesVisible;
+      await addLayer(map, layer, signal);
+      if (signal.aborted) {
+        map.remove(layer);
+        layer.destroy();
+        return;
+      }
+      layer.definitionExpression = vehicleFractionExpression(fraction);
+      layer.visible = vehiclesVisible;
+      vehicles = layer;
+      placeVehiclesOnTop();
     },
     setFraction(next) {
       if (fraction === next) return;
       fraction = next;
-      if (operations) {
-        void element.closePopup().catch(() => undefined);
-        setOperationalFraction(operations.layer, operations.data, fraction);
+      if (operations || vehicles) void element.closePopup().catch(() => undefined);
+      if (operations) setOperationalFraction(operations.layer, operations.data, fraction);
+      if (vehicles) vehicles.definitionExpression = vehicleFractionExpression(fraction);
+    },
+    setVehiclesVisible(visible) {
+      if (vehiclesVisible === visible) return;
+      vehiclesVisible = visible;
+      if (vehicles) {
+        vehicles.visible = visible;
+        if (!visible) void element.closePopup().catch(() => undefined);
       }
     },
   };
