@@ -81,10 +81,11 @@ autentificarea în pooler și cere parola interactiv, cu ecoul dezactivat.
 - `wasteoptima_owner` este `NOLOGIN` și deține schema, obiectele și registrul.
 - `wasteoptima_migrator` poate prelua explicit rolul proprietar pentru
   migrare, publicare și backup.
-- `wasteoptima_app` este loginul Flask. În schema aplicației, poate citi
+- `wasteoptima_app` este loginul comun Flask și worker. În schema aplicației, poate citi
   referințele T09 și, după aplicarea migrației 0004, cele cinci tabele
-  operaționale necesare API-ului. Registrul, scrierile și asumarea
-  rolului proprietar sunt interzise.
+  operaționale necesare API-ului. Migrația 0005 adaugă granturile
+  restrânse de inițializare și persistență pentru workerul AMQP.
+  Registrul, scrierile GIS și asumarea rolului proprietar sunt interzise.
 
 Politica găzduită verifică privilegiile efective, apartenențele, granturile
 `PUBLIC` aprobate și setările persistente `search_path`. `runtime-check`
@@ -161,10 +162,16 @@ reimportul numai în cadrul unei publicări autorizate.
 
 ### Activarea API-ului T10
 
+Release-ul T10 se încheie cu migrația 0004. Pe ramura T12, CLI verifică
+toate cele cinci migrații și comanda `migrate` le aplică pe cele în
+așteptare. Folosește pașii de mai jos pentru release-ul curent.
+
+### Activarea workerului T12
+
 Aplică migrația pe Supabase doar după aprobarea proprietarului. Din
 rădăcina proiectului, cu mediul Python și țintele private de mai sus,
-rulează mai întâi `status`. Pentru o instanță T09 trebuie să raporteze
-trei migrații aplicate și una în așteptare.
+rulează mai întâi `status`. Pentru o instanță T10 trebuie să raporteze
+patru migrații aplicate și una în așteptare.
 
 ```powershell
 $project = '<REFERINȚĂ PROIECT CONFIRMATĂ>'
@@ -174,9 +181,12 @@ $project = '<REFERINȚĂ PROIECT CONFIRMATĂ>'
 & $python -B -m database.hosted --target $runtime runtime-check
 ```
 
-După confirmarea celor patru migrații aplicate, zero în așteptare și
-privilegiile runtime, reconstruiește imaginea Flask și pornește serviciile
-cu profilul privat verificat.
+După confirmarea celor cinci migrații aplicate, zero în așteptare și
+privilegiile runtime, pornește workerul înaintea simulatorului.
+[Comenzi și verificarea telemetriei](../README.md#persistența-telemetriei-t12)
+
+Dacă backendul folosește o imagine anterioară T10, reconstruiește-o și
+pornește serviciile cu profilul privat verificat.
 
 ```powershell
 docker compose --project-directory . --env-file .env -f docker-compose.yml build backend
@@ -247,7 +257,9 @@ try {
 
 După restaurare aplică granturile de citire conform prefixului din registru.
 Pentru T09 refă cele cinci granturi de referință. Pentru un backup care
-include 0004, refă și cele cinci granturi operaționale. Apoi verifică
+include 0004, refă și cele cinci granturi operaționale de citire. Pentru
+un backup care include 0005, refă și granturile restrânse ale workerului
+definite în migrație. Apoi verifică
 registrul, proprietarii, catalogul, drepturile runtime, numărul de rânduri
 și identitatea și amprentele GIS. Elimină resursele temporare după probă.
 Păstrează backupurile, manifestul și dovezile operaționale în afara Git.

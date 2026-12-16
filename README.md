@@ -59,7 +59,7 @@ Telemetria și operațiunile de colectare sunt simulate software.
 
 ## Stadiul proiectului
 
-T09 a livrat schema PostgreSQL, migrațiile, importul GIS verificabil și integrarea Flask cu rolul restricționat. Publicarea găzduită, reimportul idempotent și restaurarea backupului real au fost validate. Simularea și fluxurile operaționale rămân sarcini ulterioare.
+T09 a livrat schema PostgreSQL, migrațiile, importul GIS verificabil și integrarea Flask cu rolul restricționat. Publicarea găzduită, reimportul idempotent și restaurarea backupului real au fost validate. T10 expune datele prin REST, T11 simulează telemetria, iar T12 adaugă persistența AMQP verificată local. Comenzile de colectare și rutarea rămân sarcini ulterioare.
 
 ## Pornirea backendului și a serviciului RabbitMQ
 
@@ -335,3 +335,86 @@ Rândurile de infrastructură se raportează la `run.run_id` și la
 `gis_dataset_id` din snapshot. T12 poate folosi fișierul pentru a crea
 înregistrările înainte de a procesa telemetria, păstrând aceleași ID-uri.
 Simulatorul folosește doar citirea GIS prin Flask și publicarea MQTT.
+
+## Persistența telemetriei (T12)
+
+După aplicarea autorizată a migrației `0005_telemetry_persistence.sql`,
+pornește backendul și RabbitMQ conform instrucțiunilor de mai sus. În
+terminalul workerului, din rădăcina proiectului:
+
+```powershell
+python -m venv .\tmp\messaging-venv
+$python = '.\tmp\messaging-venv\Scripts\python.exe'
+& $python -m pip install -r requirements-messaging.txt -r backend/requirements.txt
+& $python -m backend.telemetry
+```
+
+Workerul folosește `.env` pentru RabbitMQ și
+`../WasteOptima-local/deployment/runtime.env` pentru rolul
+`wasteoptima_app`. Folosește calea CA de pe gazdă și verifică hostname-ul
+și ambele legături TLS. Opțiunile `--runtime-profile` și
+`--snapshot-dir` permit alte căi private. Așteaptă mesajul
+`Consuming wasteoptima.telemetry.` înainte de a porni simulatorul,
+ca telemetria să aibă o coadă de destinație.
+
+Într-un al doilea terminal, rulează demonstrația limitată la trei cicluri.
+Folosește același director privat de snapshoturi pentru ambele procese.
+
+```powershell
+& .\tmp\messaging-venv\Scripts\python.exe -m simulator --platforms 10 --smoke
+```
+
+Coada durabilă `wasteoptima.telemetry` primește din `amq.topic` cheile
+`wasteoptima.runs.*.containers.*.telemetry` și
+`wasteoptima.runs.*.vehicles.*.telemetry`. Primul mesaj valid
+inițializează rularea din snapshotul `<run_id>.json` cu UUID-urile
+și valorile inițiale ale simulatorului. Confirmarea AMQP urmează după
+COMMIT. Mesajele invalide sunt respinse fără retransmitere. La o eroare
+temporară a bazei, workerul se oprește și RabbitMQ poate livra din nou
+mesajul neconfirmat la repornire. `Ctrl+C` închide consumatorul.
+
+Duplicatele sunt confirmate fără efecte suplimentare. Mesajele valide
+sosite târziu completează istoricul fără să schimbe starea entității.
+Ceasul rulării avansează până la cel mai nou moment acceptat. Rularea
+devine `completed` când toate containerele și vehiculele ajung la
+orizontul simulat. Volumele din PostgreSQL sunt întregi în mililitri.
+
+Verifică REST folosind UUID-ul afișat de simulator:
+
+```powershell
+$api = 'http://127.0.0.1:5000/api/v1'
+$run = '<UUID AFIȘAT DE SIMULATOR>'
+curl.exe -fsS "$api/runs/$run"
+curl.exe -fsS "$api/runs/$run/containers"
+curl.exe -fsS "$api/runs/$run/vehicles"
+```
+
+Pentru verificarea în PostgreSQL, folosește o sesiune `psql` separată și un
+serviciu libpq privat `wasteoptima_hosted_runtime` pregătit cu loginul
+pooler al rolului `wasteoptima_app`, calea CA de pe gazdă și
+`sslmode=verify-full`. Introdu parola la promptul mascat:
+
+```powershell
+$env:PGSERVICEFILE = '<CALEA PRIVATĂ CĂTRE pg_service.conf>'
+try {
+    psql -X -W -v ON_ERROR_STOP=1 'service=wasteoptima_hosted_runtime'
+} finally {
+    Remove-Item Env:PGSERVICEFILE
+}
+```
+
+```sql
+\prompt 'UUID rulare: ' run_id
+BEGIN READ ONLY;
+SELECT status, simulated_at, state_version
+FROM wasteoptima.simulation_run WHERE run_id = :'run_id'::uuid;
+SELECT entity_type, count(*), min(sequence), max(sequence)
+FROM wasteoptima.telemetry WHERE run_id = :'run_id'::uuid GROUP BY entity_type;
+COMMIT;
+```
+
+Demonstrația produce 135 de rânduri de istoric. Configurația de referință
+produce 253 de mesaje la fiecare cinci secunde. Folosește durate limitate
+pe Supabase și monitorizează spațiul ocupat. Istoricul se păstrează pentru
+verificări, fără ștergere automată în T12.
+[Aplicarea autorizată a migrației T12](docs/t09-hosted-deployment.md#activarea-workerului-t12)

@@ -14,5 +14,9 @@
   {
     "filename": "0004_rest_api_reads.sql",
     "sha256": "6b07ff3bb562aa2fee56a4db1643242f51ffd05fd7c65ecaa9250e9b974cc1a7"
+  },
+  {
+    "filename": "0005_telemetry_persistence.sql",
+    "sha256": "f05afe9bd6a9a57d2d54dd71d02570de79be78c89ee55f83b808b6575cd7a120"
   }
 ]

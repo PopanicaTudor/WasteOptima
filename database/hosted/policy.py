@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from psycopg.rows import dict_row
+
 from database.migrate import LOCK_KEY, MigrationError, _capture_application_catalog, _read_catalog_contract, _verify_catalog
 
 from .connection import require_backend_tls
@@ -179,17 +181,29 @@ def verify_runtime(connection, *, admin="postgres"):
                           admin=admin)
     _require(connection.execute("SELECT has_schema_privilege(current_user, 'wasteoptima', 'USAGE')").fetchone()[0],
              "runtime schema USAGE is missing.")
-    access = connection.execute(
+    query = (
         """SELECT c.relname, has_table_privilege(c.oid, 'SELECT') AS read_table,
                   has_any_column_privilege(c.oid, 'SELECT') AS read_columns,
-                  has_table_privilege(c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
-                  OR has_any_column_privilege(c.oid, 'INSERT,UPDATE,REFERENCES') AS other_access,
-                  has_any_column_privilege(c.oid, 'SELECT WITH GRANT OPTION') AS grant_access
+                  has_table_privilege(c.oid, 'INSERT') AS insert_table,
+                  has_any_column_privilege(c.oid, 'INSERT') AS insert_columns,
+                  ARRAY(SELECT a.attname::text FROM pg_catalog.pg_attribute a
+                        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                          AND has_column_privilege(c.oid, a.attnum, 'UPDATE')
+                        ORDER BY a.attname) AS updated_columns,
+                  has_table_privilege(c.oid, 'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                  OR has_any_column_privilege(c.oid, 'REFERENCES') AS other_access,
+                  has_any_column_privilege(c.oid,
+                      'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION') AS grant_access
            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
            WHERE n.nspname = 'wasteoptima' AND c.relkind IN ('r','p','v','m','f')
            ORDER BY c.relname"""
-    ).fetchall()
-    _require(sorted(name for name, read_table, _, _, _ in access if read_table) == SECURITY["runtime_reads"]
-             and all(read_table == read_columns and not other and not grant
-                     for _, read_table, read_columns, other, grant in access),
+    )
+    with connection.cursor(row_factory=dict_row) as cursor:
+        access = cursor.execute(query).fetchall()
+    _require(sorted(row["relname"] for row in access if row["read_table"]) == SECURITY["runtime_reads"]
+             and sorted(row["relname"] for row in access if row["insert_table"]) == SECURITY["runtime_inserts"]
+             and {row["relname"]: row["updated_columns"] for row in access if row["updated_columns"]}
+             == SECURITY["runtime_updates"]
+             and all(row["read_table"] == row["read_columns"] and row["insert_table"] == row["insert_columns"]
+                     and not row["other_access"] and not row["grant_access"] for row in access),
              "unexpected runtime table or column privileges.")

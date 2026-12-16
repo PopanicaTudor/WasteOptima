@@ -1,0 +1,1 @@
+"""WasteOptima AMQP telemetry worker."""

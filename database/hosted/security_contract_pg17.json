@@ -12,9 +12,16 @@
     "route",
     "run_platform",
     "simulation_run",
+    "telemetry",
     "vehicle",
     "waste_fraction"
   ],
+  "runtime_inserts": ["container", "run_platform", "simulation_run", "simulation_scenario", "telemetry", "vehicle"],
+  "runtime_updates": {
+    "container": ["excess_generated_ml", "last_sequence", "last_simulated_at", "status", "volume_ml"],
+    "simulation_run": ["ended_at", "simulated_at", "state_version", "status"],
+    "vehicle": ["distance_travelled_mm", "last_sequence", "last_simulated_at", "latitude", "load_ml", "longitude", "status"]
+  },
   "database_privileges": {"connect": true, "create": false, "temp": true},
   "public_schema_privileges": {"usage": true, "create": false}
 }

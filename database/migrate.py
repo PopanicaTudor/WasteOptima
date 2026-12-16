@@ -36,7 +36,8 @@ ALLOWED_STATEMENT = re.compile(
     r"(?:CREATE TABLE wasteoptima\.[a-z_]\w*\s*\("
     r"|CREATE (?:UNIQUE )?INDEX [a-z_]\w*\s+ON wasteoptima\.[a-z_]\w*\s*\("
     r"|INSERT INTO wasteoptima\.waste_fraction\s*\("
-    r"|GRANT SELECT ON (?:wasteoptima\.[a-z_]\w*\s*,\s*)*wasteoptima\.[a-z_]\w*\s+TO wasteoptima_app\s*$)",
+    r"|GRANT (?:SELECT|INSERT) ON (?:wasteoptima\.[a-z_]\w*\s*,\s*)*wasteoptima\.[a-z_]\w*\s+TO wasteoptima_app\s*$"
+    r"|GRANT UPDATE \([a-z_]\w*(?:\s*,\s*[a-z_]\w*)*\)\s+ON wasteoptima\.[a-z_]\w*\s+TO wasteoptima_app\s*$)",
     re.IGNORECASE,
 )
 
@@ -64,7 +65,7 @@ class MigrationStatus:
 
 
 def validate_sql(source):
-    """Recognize the narrow syntax of reviewed T09 files. Execute the whole file separately."""
+    """Recognize the narrow syntax of reviewed migrations. Execute the whole file separately."""
     if "/*" in source or "*/" in source or re.search(r"(?i)\bE'", source):
         raise MigrationError("Unsupported migration SQL syntax.")
     cursor = 0

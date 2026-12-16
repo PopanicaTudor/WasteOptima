@@ -92,6 +92,7 @@ try {
     $rehearsalEnvironment = @()
     if ($Action -eq 'test') {
         $mounts += @('--mount', "type=bind,source=$repository/backend,target=/workspace/backend,readonly")
+        $mounts += @('--mount', "type=bind,source=$repository/simulator,target=/workspace/simulator,readonly")
         $command = @('python', '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
             '--ignore=database/tests/test_gis_import.py', '--ignore=database/tests/test_hosted_contract.py',
             'database/tests') + $PytestArguments
