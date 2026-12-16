@@ -222,7 +222,15 @@ npm run build
 npm test -- --watch=false
 ```
 
-Filtrele pe fracții, gradul de umplere și detaliile din popup-uri aparțin T14.
+În Dashboard, selectorul **Simulare** pornește cu cea mai recentă rulare.
+Apasă **Actualizează** pentru a reciti lista și containerele din Flask.
+Filtrul **Fracție** schimbă culorile și detaliile afișate la clic pe o
+platformă activă. Pentru **Toate fracțiile**, culoarea indică nivelul
+maxim de umplere de pe platformă. Legenda folosește pragul rulării
+selectate. Marcajele gri indică amplasamente de referință sau lipsa
+datelor operaționale pentru filtrul curent. Analiza urbană afișează
+harta de referință, iar detaliile amplasamentelor sunt disponibile pe
+ambele pagini.
 
 ## PostgreSQL și importul GIS în T09
 

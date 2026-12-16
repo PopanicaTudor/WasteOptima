@@ -1,5 +1,36 @@
 .surface { overflow: hidden; }
 
+.map-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+  padding: 0.25rem 0.75rem 0.8rem;
+}
+
+.map-controls label {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.map-controls select,
+.map-controls button {
+  min-block-size: 2.2rem;
+  max-inline-size: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+
+.map-controls button { font-size: 0.8rem; cursor: pointer; }
+.map-controls button:disabled { cursor: default; opacity: 0.65; }
+
 .map-frame {
   position: relative;
   min-block-size: clamp(19rem, 45vh, 30rem);
@@ -24,11 +55,32 @@ arcgis-map { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; 
 }
 
 .map-layer-status,
+.map-legend,
 .map-credit {
   padding: 0.3rem 0.75rem;
   color: var(--muted);
   background: var(--surface);
   font-size: 0.75rem;
+}
+
+.operational-status { color: var(--text); font-weight: 600; }
+
+.map-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-legend li { display: flex; align-items: center; gap: 0.3rem; }
+
+.map-legend li span {
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  border: 1px solid var(--text);
+  border-radius: 50%;
 }
 
 .map-credit { text-align: end; }
