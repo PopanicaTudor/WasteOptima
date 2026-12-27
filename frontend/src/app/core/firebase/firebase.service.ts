@@ -94,6 +94,29 @@ export class FirebaseService {
     await signOut(auth);
   }
 
+  async getIdToken(signal: AbortSignal): Promise<string> {
+    signal.throwIfAborted();
+    const session = this.session();
+    if (session.status !== 'authenticated') throw new Error('Firebase session required.');
+
+    let cancel!: () => void;
+    const aborted = new Promise<never>((_, reject) => {
+      cancel = () => reject(signal.reason);
+      signal.addEventListener('abort', cancel, { once: true });
+    });
+    try {
+      const token = await Promise.race([session.user.getIdToken(), aborted]);
+      signal.throwIfAborted();
+      const current = this.session();
+      if (current.status !== 'authenticated' || current.user !== session.user || current.role !== session.role) {
+        throw new Error('Firebase session changed.');
+      }
+      return token;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
+  }
+
   private watchRole(database: Database, user: User, { onValue, ref }: typeof import('firebase/database')): () => void {
     this.session.set({ status: 'loading' });
     let active = true;

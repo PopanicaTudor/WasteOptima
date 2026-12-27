@@ -161,6 +161,40 @@ describe('FirebaseService', () => {
     expect(sdk.signOut).toHaveBeenCalledExactlyOnceWith(instances.auth);
   });
 
+  it('gets the current user token only for a resolved session and drops it on logout', async () => {
+    const service = createService();
+    await vi.waitFor(() => expect(sdk.onAuthStateChanged).toHaveBeenCalledOnce());
+    const onUser = sdk.onAuthStateChanged.mock.calls[0][1];
+    const signal = new AbortController().signal;
+    const getIdToken = vi.fn().mockResolvedValue('first-test-token');
+    onUser({ uid: 'test-user', getIdToken });
+    await expect(service.getIdToken(signal)).rejects.toThrow('session required');
+    expect(getIdToken).not.toHaveBeenCalled();
+
+    sdk.onValue.mock.calls[1][1]({ val: () => 'operator' });
+    await expect(service.getIdToken(signal)).resolves.toBe('first-test-token');
+    getIdToken.mockResolvedValueOnce('refreshed-test-token');
+    await expect(service.getIdToken(signal)).resolves.toBe('refreshed-test-token');
+
+    let finish!: (token: string) => void;
+    getIdToken.mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+    const token = service.getIdToken(signal);
+    onUser(null);
+    finish('old-test-token');
+    await expect(token).rejects.toThrow('session changed');
+  });
+
+  it('aborts while Firebase is still resolving an ID token', async () => {
+    const service = createService();
+    await vi.waitFor(() => expect(sdk.onAuthStateChanged).toHaveBeenCalledOnce());
+    sdk.onAuthStateChanged.mock.calls[0][1]({ uid: 'test-user', getIdToken: () => new Promise(() => {}) });
+    sdk.onValue.mock.calls[1][1]({ val: () => 'analyst' });
+    const request = new AbortController();
+    const token = service.getIdToken(request.signal);
+    request.abort();
+    await expect(token).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('uses only .info/connected and updates the state on connection changes', async () => {
     const service = createService();
     expect(service.connectionState()).toBe('loading');

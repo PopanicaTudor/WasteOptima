@@ -1,4 +1,4 @@
-import { fetchRows, fillBasisPoints, FRACTION_LABELS, FractionFilter, WasteFraction } from './gis-map.operations';
+import { fetchRunRows, fillBasisPoints, FRACTION_LABELS, FractionFilter, RunToken, WasteFraction } from './gis-map.operations';
 
 export const VEHICLE_STATUSES = {
   idle: { label: 'În așteptare', color: '#315f91' },
@@ -43,8 +43,8 @@ function isRunVehicle(row: unknown, runId: string): row is RunVehicle {
     && (vehicle.last_simulated_at === null || typeof vehicle.last_simulated_at === 'string');
 }
 
-export async function fetchRunVehicles(runId: string, signal: AbortSignal): Promise<RunVehicle[]> {
-  const rows = await fetchRows(`/api/v1/runs/${encodeURIComponent(runId)}/vehicles`, signal);
+export async function fetchRunVehicles(runId: string, signal: AbortSignal, getToken: RunToken): Promise<RunVehicle[]> {
+  const rows = await fetchRunRows(`/${encodeURIComponent(runId)}/vehicles`, signal, getToken);
   const ids = new Set<string>();
   return rows.map((row) => {
     if (!isRunVehicle(row, runId) || ids.has(row.vehicle_id)) throw new Error('Invalid run vehicle response');

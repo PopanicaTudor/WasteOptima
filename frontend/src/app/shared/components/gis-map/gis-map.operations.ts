@@ -121,8 +121,14 @@ export function groupContainers(rows: unknown[], runId: string): RunPlatform[] {
   return [...platforms.values()];
 }
 
-export async function fetchRows(path: string, signal: AbortSignal): Promise<unknown[]> {
-  const response = await fetch(path, { signal });
+export type RunToken = (signal: AbortSignal) => Promise<string>;
+
+export async function fetchRunRows(path: string, signal: AbortSignal, getToken: RunToken): Promise<unknown[]> {
+  const token = await getToken(signal);
+  signal.throwIfAborted();
+  const response = await fetch(`/api/v1/runs${path}`, {
+    signal, headers: { Authorization: `Bearer ${token}` }, redirect: 'error',
+  });
   if (!response.ok) throw new Error('Simulation API unavailable');
   const body: unknown = await response.json();
   const rows = (body as { data?: unknown } | null)?.data;
@@ -130,8 +136,8 @@ export async function fetchRows(path: string, signal: AbortSignal): Promise<unkn
   return rows;
 }
 
-export async function fetchRuns(signal: AbortSignal): Promise<SimulationRun[]> {
-  const rows = await fetchRows('/api/v1/runs', signal);
+export async function fetchRuns(signal: AbortSignal, getToken: RunToken): Promise<SimulationRun[]> {
+  const rows = await fetchRunRows('', signal, getToken);
   // T10 returns runs in descending creation order.
   return rows.map((row) => {
     const run = row as Partial<SimulationRun> | null;
@@ -145,8 +151,8 @@ export async function fetchRuns(signal: AbortSignal): Promise<SimulationRun[]> {
   });
 }
 
-export async function fetchRunMap(run: SimulationRun, signal: AbortSignal): Promise<RunMapData> {
-  const rows = await fetchRows(`/api/v1/runs/${encodeURIComponent(run.run_id)}/containers`, signal);
+export async function fetchRunMap(run: SimulationRun, signal: AbortSignal, getToken: RunToken): Promise<RunMapData> {
+  const rows = await fetchRunRows(`/${encodeURIComponent(run.run_id)}/containers`, signal, getToken);
   return { platforms: groupContainers(rows, run.run_id), threshold: run.threshold_basis_points };
 }
 

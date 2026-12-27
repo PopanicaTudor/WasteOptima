@@ -22,6 +22,7 @@ def app(monkeypatch):
     monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
     app = create_app()
     app.config.update(TESTING=True, DATABASE_URL=None)
+    monkeypatch.setattr(routes, "run_read_status", lambda _header, _firebase: 200)
     return app
 
 

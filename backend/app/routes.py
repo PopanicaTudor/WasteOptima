@@ -3,12 +3,28 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 import psycopg
-from flask import Blueprint, current_app
+from flask import Blueprint, current_app, request
 
 from . import read_queries
 from .database import fetch_rows, is_database_connected
+from .firebase_authorization import run_read_status
 
 api = Blueprint("api", __name__)
+runs_api = Blueprint("runs", __name__, url_prefix="/runs")
+
+
+@runs_api.before_request
+def authorize_runs():
+    status = run_read_status(request.headers.get("Authorization", ""),
+                             current_app.extensions["firebase_authorization"])
+    if status == 200:
+        return None
+    if status == 401:
+        return (*_error("unauthorized", "A valid Firebase ID token is required.", 401),
+                {"WWW-Authenticate": "Bearer"})
+    if status == 403:
+        return _error("forbidden", "This role cannot read simulation runs.", 403)
+    return _error("authorization_unavailable", "Authorization is temporarily unavailable.", 503)
 
 
 @api.get("/health")
@@ -56,7 +72,7 @@ def platform(platform_id: str):
     return {"data": rows[0]}
 
 
-@api.get("/runs")
+@runs_api.get("")
 def runs():
     return {"data": _read(read_queries.RUNS)}
 
@@ -77,21 +93,24 @@ def _run_data(run_id: str, query: str, entity_id: str | None = None):
     return {"data": rows if rows[0][entity_id] is not None else []}
 
 
-@api.get("/runs/<run_id>")
+@runs_api.get("/<run_id>")
 def run(run_id: str):
     return _run_data(run_id, read_queries.RUN)
 
 
-@api.get("/runs/<run_id>/containers")
+@runs_api.get("/<run_id>/containers")
 def containers(run_id: str):
     return _run_data(run_id, read_queries.CONTAINERS, "container_id")
 
 
-@api.get("/runs/<run_id>/vehicles")
+@runs_api.get("/<run_id>/vehicles")
 def vehicles(run_id: str):
     return _run_data(run_id, read_queries.VEHICLES, "vehicle_id")
 
 
-@api.get("/runs/<run_id>/routes")
+@runs_api.get("/<run_id>/routes")
 def routes(run_id: str):
     return _run_data(run_id, read_queries.ROUTES, "route_id")
+
+
+api.register_blueprint(runs_api)

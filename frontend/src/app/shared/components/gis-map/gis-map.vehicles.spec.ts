@@ -14,6 +14,7 @@ const vehicle: RunVehicle = {
   status: 'idle',
   last_simulated_at: null,
 };
+const getToken = async () => 'test-token';
 
 describe('vehicle API mapping', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -22,8 +23,10 @@ describe('vehicle API mapping', () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ data: [vehicle] }));
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
-    expect(await fetchRunVehicles('test-run', signal)).toEqual([vehicle]);
-    expect(fetch).toHaveBeenCalledWith('/api/v1/runs/test-run/vehicles', { signal });
+    expect(await fetchRunVehicles('test-run', signal, getToken)).toEqual([vehicle]);
+    expect(fetch).toHaveBeenCalledWith('/api/v1/runs/test-run/vehicles', {
+      signal, headers: { Authorization: 'Bearer test-token' }, redirect: 'error',
+    });
   });
 
   it('accepts empty results and rejects a different run, invalid coordinates, status or numeric bigint values', async () => {
@@ -31,7 +34,7 @@ describe('vehicle API mapping', () => {
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
     fetch.mockResolvedValueOnce(Response.json({ data: [] }));
-    expect(await fetchRunVehicles('test-run', signal)).toEqual([]);
+    expect(await fetchRunVehicles('test-run', signal, getToken)).toEqual([]);
     for (const data of [
       [{ ...vehicle, run_id: 'another-run' }],
       [{ ...vehicle, latitude: 91 }],
@@ -40,10 +43,10 @@ describe('vehicle API mapping', () => {
       [vehicle, vehicle],
     ]) {
       fetch.mockResolvedValueOnce(Response.json({ data }));
-      await expect(fetchRunVehicles('test-run', signal)).rejects.toThrow('Invalid run vehicle response');
+      await expect(fetchRunVehicles('test-run', signal, getToken)).rejects.toThrow('Invalid run vehicle response');
     }
     fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
-    await expect(fetchRunVehicles('test-run', signal)).rejects.toThrow('API unavailable');
+    await expect(fetchRunVehicles('test-run', signal, getToken)).rejects.toThrow('API unavailable');
   });
 });
 
