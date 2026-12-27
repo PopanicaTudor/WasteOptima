@@ -56,6 +56,49 @@ def test_directed_paths_and_parallel_edge_geometry():
     assert Roads(source).path(1, 2)[1] == [(26.001, 44.4), (26.0015, 44.4002), (26.002, 44.4)]
 
 
+@pytest.mark.parametrize("parts", [
+    "(26.001 44.4, 26.0012 44.4001, 26.0014 44.4), (26.0014 44.4, 26.0017 44.4002, 26.002 44.4)",
+    "(26.001 44.4, 26.0012 44.4001, 26.0014 44.4), (26.0017 44.4002, 26.0014 44.4), (26.0017 44.4002, 26.002 44.4)",
+    "(26.002 44.4, 26.0017 44.4002, 26.0014 44.4), (26.001 44.4, 26.0012 44.4001, 26.0014 44.4)",
+], ids=["ordered", "reversed-middle-component", "reordered-with-reversed-component"])
+def test_connected_multipart_edge_preserves_direction_and_distance(tmp_path, parts):
+    source = graph()
+    source[1][2][0]["geometry"] = f"MULTILINESTRING ({parts})"
+    path = tmp_path / "roads.graphml"
+    nx.write_graphml(source, path)
+    roads = load_roads(path, artifact(path))
+
+    assert roads.path(1, 3) == (18, [
+        (26.001, 44.4), (26.0012, 44.4001), (26.0014, 44.4),
+        (26.0017, 44.4002), (26.002, 44.4), (26.003, 44.4),
+    ])
+    assert roads.path(3, 1) is None
+
+
+def test_closed_multipart_edge_starts_at_its_osm_node():
+    source = graph()
+    source.add_edge(1, 1, length=10, geometry=(
+        "MULTILINESTRING ((26.001 44.4, 26.0008 44.4), (26.0008 44.4, 26.0009 44.4001, 26.001 44.4))"
+    ))
+    assert Roads(source).graph[1][1][0]["points"] == (
+        (26.001, 44.4), (26.0008, 44.4), (26.0009, 44.4001), (26.001, 44.4),
+    )
+
+
+@pytest.mark.parametrize(("geometry", "message"), [
+    ("MULTILINESTRING ((26.001 44.4, 26.0014 44.4), (26.00140001 44.4, 26.002 44.4))", "connected line"),
+    ("MULTILINESTRING ((26.001 44.4, 26.002 44.4), (26.003 44.4, 26.004 44.4, 26.003 44.4))", "connected line"),
+    ("MULTILINESTRING ((26.001 44.4, 26.0014 44.4), (26.0014 44.4, 26.0021 44.4))", "endpoints"),
+    ("MULTILINESTRING ((26.001 44.4, 26.0014 44.4), (26.0014 44.4, 26.0014 44.4))", "Invalid 2D multipart"),
+    ("MULTILINESTRING EMPTY", "Invalid 2D multipart"),
+], ids=["gap", "disconnected-loop", "wrong-endpoint", "degenerate-component", "empty"])
+def test_rejects_invalid_multipart_edges(geometry, message):
+    source = graph()
+    source[1][2][0]["geometry"] = geometry
+    with pytest.raises(PlanningError, match=message):
+        Roads(source)
+
+
 def test_order_capacity_fraction_and_unreachable_requests():
     roads = Roads(graph())
     vehicles = [vehicle(2), vehicle(1), vehicle(3, 4, status="unavailable"), vehicle(4, 4, has_route=True),
