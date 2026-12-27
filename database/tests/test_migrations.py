@@ -19,15 +19,15 @@ TABLES = {
     "collection_request", "route", "route_stop", "collection_operation", "telemetry",
 }
 RUNTIME_READS = {
-    "collection_platform", "container", "gis_artifact", "gis_dataset_version", "population_cell",
-    "route", "run_platform", "simulation_run", "telemetry", "vehicle", "waste_fraction",
+    "collection_platform", "collection_request", "container", "gis_artifact", "gis_dataset_version", "population_cell",
+    "route", "route_stop", "run_platform", "simulation_run", "telemetry", "vehicle", "waste_fraction",
 }
 
 
 def test_inventory_ownership_checksums_and_rerun(fresh):
-    assert (read_status().applied, read_status().pending) == (0, 5)
-    assert run_migrations().applied_now == 5
-    assert (read_status().applied, read_status().pending) == (5, 0)
+    assert (read_status().applied, read_status().pending) == (0, 6)
+    assert run_migrations().applied_now == 6
+    assert (read_status().applied, read_status().pending) == (6, 0)
     assert run_migrations().applied_now == 0
     with connect_fixture() as connection, connection.transaction():
         assert connection.execute("SELECT session_user, current_user").fetchone() == (
@@ -77,6 +77,10 @@ def test_runtime_permissions(migrated):
             "DELETE FROM wasteoptima.simulation_run WHERE false",
             "DELETE FROM wasteoptima.telemetry WHERE false",
             "UPDATE wasteoptima.telemetry SET payload = '{}' WHERE false",
+            "UPDATE wasteoptima.route SET status = 'active' WHERE false",
+            "UPDATE wasteoptima.route_stop SET status = 'done' WHERE false",
+            "UPDATE wasteoptima.collection_request SET priority = 1 WHERE false",
+            "INSERT INTO wasteoptima.route (activated_sim_at) SELECT now() WHERE false",
             "INSERT INTO wasteoptima.collection_platform (name) SELECT 'forbidden' WHERE false",
             "TRUNCATE wasteoptima.gis_dataset_version",
         ):
@@ -105,12 +109,12 @@ def test_local_history_mismatch(migrated, tmp_path, change, error):
     elif change == "missing_first":
         first.unlink()
     elif change == "gap":
-        second.rename(tmp_path / "0006_gap.sql")
+        second.rename(tmp_path / "0007_gap.sql")
     else:
         shutil.copyfile(first, tmp_path / "0001_duplicate.sql")
     with pytest.raises(MigrationError, match=error):
         run_migrations(migration_dir=tmp_path)
-    assert read_status().applied == 5
+    assert read_status().applied == 6
 
 
 @pytest.mark.parametrize(("ddl", "error"), [
@@ -170,8 +174,8 @@ def test_inheritance_outside_application_schema_is_allowed(migrated):
 def test_database_ahead_of_bundled_files(migrated):
     with connect_fixture("postgres") as connection:
         connection.execute(
-            "INSERT INTO wasteoptima.schema_migration (version, filename, checksum) VALUES (6, %s, %s)",
-            ("0006_fixture.sql", bytes(32)),
+            "INSERT INTO wasteoptima.schema_migration (version, filename, checksum) VALUES (7, %s, %s)",
+            ("0007_fixture.sql", bytes(32)),
         )
     with pytest.raises(MigrationError, match="ahead"):
         read_status()
@@ -181,8 +185,8 @@ def test_versioned_catalog_for_partial_history(fresh, tmp_path):
     shutil.copyfile(MIGRATIONS / "0001_gis_reference.sql", tmp_path / "0001_gis_reference.sql")
     assert run_migrations(migration_dir=tmp_path).applied_now == 1
     status = read_status()
-    assert (status.applied, status.pending) == (1, 4)
-    assert run_migrations().applied_now == 4
+    assert (status.applied, status.pending) == (1, 5)
+    assert run_migrations().applied_now == 5
     assert read_status().pending == 0
 
 
@@ -232,7 +236,7 @@ def test_concurrent_migration_waits_and_rechecks_fresh_state(fresh):
                     break
                 time.sleep(0.03)
             assert waiting == 2
-        assert sorted(job.result(timeout=20).applied_now for job in jobs) == [0, 5]
+        assert sorted(job.result(timeout=20).applied_now for job in jobs) == [0, 6]
     assert read_status().pending == 0
 
 

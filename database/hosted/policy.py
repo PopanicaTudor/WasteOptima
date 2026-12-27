@@ -185,7 +185,10 @@ def verify_runtime(connection, *, admin="postgres"):
         """SELECT c.relname, has_table_privilege(c.oid, 'SELECT') AS read_table,
                   has_any_column_privilege(c.oid, 'SELECT') AS read_columns,
                   has_table_privilege(c.oid, 'INSERT') AS insert_table,
-                  has_any_column_privilege(c.oid, 'INSERT') AS insert_columns,
+                  ARRAY(SELECT a.attname::text FROM pg_catalog.pg_attribute a
+                        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                          AND has_column_privilege(c.oid, a.attnum, 'INSERT')
+                        ORDER BY a.attname) AS insert_columns,
                   ARRAY(SELECT a.attname::text FROM pg_catalog.pg_attribute a
                         WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
                           AND has_column_privilege(c.oid, a.attnum, 'UPDATE')
@@ -202,8 +205,10 @@ def verify_runtime(connection, *, admin="postgres"):
         access = cursor.execute(query).fetchall()
     _require(sorted(row["relname"] for row in access if row["read_table"]) == SECURITY["runtime_reads"]
              and sorted(row["relname"] for row in access if row["insert_table"]) == SECURITY["runtime_inserts"]
+             and {row["relname"]: row["insert_columns"] for row in access
+                  if row["insert_columns"] and not row["insert_table"]} == SECURITY["runtime_insert_columns"]
              and {row["relname"]: row["updated_columns"] for row in access if row["updated_columns"]}
              == SECURITY["runtime_updates"]
-             and all(row["read_table"] == row["read_columns"] and row["insert_table"] == row["insert_columns"]
+             and all(row["read_table"] == row["read_columns"]
                      and not row["other_access"] and not row["grant_access"] for row in access),
              "unexpected runtime table or column privileges.")

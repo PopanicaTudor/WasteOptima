@@ -157,6 +157,11 @@ def _advance_run(cursor, message: Telemetry, horizon):
     )
 
 
+def lock_run(cursor, run_id):
+    cursor.execute("SELECT pg_catalog.pg_advisory_xact_lock_shared(%s::bigint)", (LOCK_KEY,))
+    cursor.execute("SELECT pg_catalog.pg_advisory_xact_lock(82512, pg_catalog.hashtext(%s))", (str(run_id),))
+
+
 def persist(connection, snapshot_dir: Path, message: Telemetry) -> str:
     """Return only after commit. A database failure leaves the delivery unacknowledged."""
     try:
@@ -164,10 +169,7 @@ def persist(connection, snapshot_dir: Path, message: Telemetry) -> str:
             cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ WRITE")
             cursor.execute("SET LOCAL lock_timeout = '5s'")
             cursor.execute("SET LOCAL statement_timeout = '15s'")
-            cursor.execute("SELECT pg_catalog.pg_advisory_xact_lock_shared(%s::bigint)", (LOCK_KEY,))
-            # Use a separate lock namespace to serialize initialization and updates per run.
-            cursor.execute("SELECT pg_catalog.pg_advisory_xact_lock(82512, pg_catalog.hashtext(%s))",
-                           (str(message.run_id),))
+            lock_run(cursor, message.run_id)
             run = cursor.execute(_RUN, (message.run_id,)).fetchone()
             if run is None:
                 _initialize(cursor, load_snapshot(snapshot_dir, message.run_id))

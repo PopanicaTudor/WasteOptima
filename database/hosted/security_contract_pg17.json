@@ -5,11 +5,13 @@
   "protected_schemas": ["auth", "public", "realtime", "storage", "vault"],
   "runtime_reads": [
     "collection_platform",
+    "collection_request",
     "container",
     "gis_artifact",
     "gis_dataset_version",
     "population_cell",
     "route",
+    "route_stop",
     "run_platform",
     "simulation_run",
     "telemetry",
@@ -17,7 +19,13 @@
     "waste_fraction"
   ],
   "runtime_inserts": ["container", "run_platform", "simulation_run", "simulation_scenario", "telemetry", "vehicle"],
+  "runtime_insert_columns": {
+    "collection_request": ["container_id", "created_sim_at", "fraction_code", "priority", "request_id", "request_type", "run_id", "updated_sim_at"],
+    "route": ["created_sim_at", "fraction_code", "geometry", "planned_distance_m", "route_id", "run_id", "vehicle_id"],
+    "route_stop": ["fraction_code", "request_id", "route_id", "run_id", "stop_no"]
+  },
   "runtime_updates": {
+    "collection_request": ["status", "updated_sim_at"],
     "container": ["excess_generated_ml", "last_sequence", "last_simulated_at", "status", "volume_ml"],
     "simulation_run": ["ended_at", "simulated_at", "state_version", "status"],
     "vehicle": ["distance_travelled_mm", "last_sequence", "last_simulated_at", "latitude", "load_ml", "longitude", "status"]

@@ -57,6 +57,7 @@ import GIS aprobat sau o restaurare autorizată poate folosi artefactele reale
 | 3 | `0003_collection_operations.sql` | Solicitări, trasee, opriri și încercări |
 | 4 | `0004_rest_api_reads.sql` | Acces de citire pentru API la rulări, platformele rulărilor, containere, vehicule și trasee |
 | 5 | `0005_telemetry_persistence.sql` | Istoric de telemetrie și granturi pentru inițializare și actualizarea stării |
+| 6 | `0006_route_planning.sql` | Citirea solicitărilor și opririlor și granturi pe coloanele necesare planificării |
 
 Runnerul presupune o schemă deja creată prin bootstrap. Verifică rolul de
 sesiune, trece explicit la proprietar, fixează `search_path` la
@@ -133,6 +134,11 @@ coloanele de stare și de ceas din rulări, containere și vehicule.
 Istoricul este unic după UUID-ul mesajului și după combinația rulare,
 tip de entitate, ID entitate și secvență. Noul contract de catalog se
 aplică de la prefixul 5, iar contractele istorice rămân valabile.
+
+Migrația 0006 adaugă citirea tabelelor `collection_request` și
+`route_stop`. Pentru scriere acordă doar coloanele necesare inserării
+solicitărilor, traseelor și opririlor, precum și actualizarea stării și
+timpului solicitării. Contractul găzduit verifică aceste coloane separat.
 
 ## Validare și import GIS
 
