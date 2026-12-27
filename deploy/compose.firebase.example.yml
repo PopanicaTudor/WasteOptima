@@ -1,0 +1,13 @@
+services:
+  backend:
+    environment:
+      FIREBASE_PROJECT_ID: "${WASTEOPTIMA_FIREBASE_PROJECT_ID:?Set the Firebase project ID}"
+      FIREBASE_DATABASE_URL: "${WASTEOPTIMA_FIREBASE_DATABASE_URL:?Set the Firebase Realtime Database URL}"
+      FIREBASE_ADMIN_CREDENTIALS_FILE: /run/wasteoptima/firebase/service-account.json
+    volumes:
+      - type: bind
+        source: "${WASTEOPTIMA_FIREBASE_ADMIN_FILE:?Set the private Firebase service account path}"
+        target: /run/wasteoptima/firebase/service-account.json
+        read_only: true
+        bind:
+          create_host_path: false

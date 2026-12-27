@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$PrivateDirectory,
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [switch]$Build
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,13 +33,14 @@ try {
     }
     $rootEnv = Join-Path $repo '.env'
     $profile = Join-Path $PrivateDirectory 'deployment/runtime.env'
+    $firebaseProfile = Join-Path $PrivateDirectory 'deployment/firebase.env'
     $base = Join-Path $repo 'docker-compose.yml'
     $override = Join-Path $repo 'deploy/compose.supabase.example.yml'
     $caMount = '/run/wasteoptima/tls/prod-ca-2021.crt'
     $caFingerprint = '807025AD50D4ED219D2C9C7D299C004F824EB00CF7F65AFEF607D07B72E6CAFA'
 
     $failure = 'Clear shell overrides for Compose, Docker, the database, Flask or RabbitMQ.'
-    $reserved = '(?:COMPOSE_|PG|WASTEOPTIMA_|RABBITMQ_)'
+    $reserved = '(?:COMPOSE_|PG|WASTEOPTIMA_|RABBITMQ_|FIREBASE_)'
     $explicit = '(?:DATABASE_URL|FLASK_DEBUG|DOCKER_(?:HOST|CONTEXT|TLS|TLS_VERIFY|CERT_PATH)|OPENSSL_CONF|OPENSSL_MODULES|SSLKEYLOGFILE)'
     if (@(Get-ChildItem Env: | Where-Object Name -Match "^(${reserved}|${explicit}$)").Count) { throw $failure }
 
@@ -69,6 +71,19 @@ try {
     $failure = 'Docker Compose could not validate the private runtime configuration.'
     $composeArgs = @('compose', '--project-directory', $repo, '--env-file', $rootEnv,
         '--env-file', $profile, '-f', $base, '-f', $override)
+    $hasFirebaseProfile = Test-Path -LiteralPath $firebaseProfile
+    if ($hasFirebaseProfile) {
+        $failure = 'The private Firebase profile must contain only the project ID, database URL and credential file.'
+        $firebaseProfile = (Resolve-Path -LiteralPath $firebaseProfile).ProviderPath
+        $firebaseEntries = @(Get-Content -LiteralPath $firebaseProfile -Encoding UTF8 |
+            Where-Object { $_ -notmatch '^\s*(?:#.*)?$' })
+        if ($firebaseEntries.Count -ne 3 -or
+            @($firebaseEntries -cmatch '^\s*WASTEOPTIMA_FIREBASE_PROJECT_ID\s*=').Count -ne 1 -or
+            @($firebaseEntries -cmatch '^\s*WASTEOPTIMA_FIREBASE_DATABASE_URL\s*=').Count -ne 1 -or
+            @($firebaseEntries -cmatch '^\s*WASTEOPTIMA_FIREBASE_ADMIN_FILE\s*=').Count -ne 1) { throw $failure }
+        $composeArgs += @('--env-file', $firebaseProfile, '-f', (Join-Path $repo 'deploy/compose.firebase.example.yml'))
+    }
+    $failure = 'Docker Compose could not validate the private runtime configuration.'
     $null = Invoke-StartupNative $docker ($composeArgs + @('config', '--quiet'))
     $rendered = Invoke-StartupNative $docker ($composeArgs + @('config', '--format', 'json', 'backend'))
     $backend = (($rendered -join "`n") | ConvertFrom-Json).services.backend
@@ -103,13 +118,25 @@ try {
         $sha.Dispose()
     }
     if ($actual -cne $caFingerprint) { throw $failure }
+    if ($hasFirebaseProfile) {
+        $failure = 'The Firebase credential file must be outside the repository and mounted read-only.'
+        $keyMount = @($backend.volumes | Where-Object target -CEQ '/run/wasteoptima/firebase/service-account.json')
+        $repoRoot = (Resolve-Path -LiteralPath $repo).ProviderPath.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+        if ($keyMount.Count -ne 1 -or $keyMount[0].type -cne 'bind' -or -not $keyMount[0].read_only -or
+            -not [IO.Path]::IsPathRooted($keyMount[0].source) -or
+            -not (Test-Path -LiteralPath $keyMount[0].source -PathType Leaf)) { throw $failure }
+        $keyPath = (Resolve-Path -LiteralPath $keyMount[0].source).ProviderPath
+        if ($keyPath.StartsWith($repoRoot, [StringComparison]::OrdinalIgnoreCase)) { throw $failure }
+    }
     if ($ValidateOnly) {
         Write-Output 'Runtime Compose configuration and CA verified offline.'
         return
     }
 
     $failure = 'Compose could not start backend and RabbitMQ. Check Docker Desktop and service readiness.'
-    $null = Invoke-StartupNative $docker ($composeArgs + @('up', '-d', '--wait', '--wait-timeout', '90', 'backend', 'rabbitmq'))
+    $upArgs = @('up', '-d', '--wait', '--wait-timeout', '90')
+    if ($Build) { $upArgs += '--build' }
+    $null = Invoke-StartupNative $docker ($composeArgs + $upArgs + @('backend', 'rabbitmq'))
 
     $failure = 'Backend runtime identity or TLS verification failed.'
     $probe = @'

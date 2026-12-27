@@ -194,12 +194,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Buildul Flask a eșuat.' }
 & .\scripts\start-wasteoptima.ps1
 curl.exe -fsS http://127.0.0.1:5000/api/v1/health
 curl.exe -fsS http://127.0.0.1:5000/api/v1/gis/platforms
-curl.exe -fsS http://127.0.0.1:5000/api/v1/runs
+curl.exe -i http://127.0.0.1:5000/api/v1/runs
 ```
 
-O instanță cu doar datele T09 răspunde cu o listă de rulări goală.
-Pentru detalii și colecțiile unei rulări existente, folosește UUID-ul
-din listă în [exemplele API](../README.md#api-rest-de-citire-t10).
+Ultima cerere verifică răspunsul 401 fără autentificare. Configurează
+Firebase Admin pentru a verifica răspunsul autentificat. O instanță cu
+doar datele T09 răspunde atunci cu o listă de rulări goală.
+[Configurarea autorizării Flask](../README.md#autorizarea-flask-cu-firebase-admin-t17)
 
 ### Incidentul H.4 și conectivitatea
 

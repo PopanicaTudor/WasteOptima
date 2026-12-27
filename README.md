@@ -179,7 +179,7 @@ Configurația Web este publică în browser. Fișierul specific proiectului răm
 | `analyst` | Analist urban | `/urban-analysis` | `/urban-analysis`, `/simulations`, `/history` |
 | `administrator` | Administrator | `/administration` | `/administration` |
 
-Responsabilul de proiect creează conturile demo și gestionează rolurile în Firebase Console. Angular așteaptă restabilirea sesiunii și citirea rolului propriu înainte de a activa o pagină protejată. În **Administrare**, indicatorul urmărește conexiunea RTDB prin `.info/connected`. Autorizarea API-ului Flask este planificată pentru T17.
+Responsabilul de proiect creează conturile demo și gestionează rolurile în Firebase Console. Angular așteaptă restabilirea sesiunii și citirea rolului propriu înainte de a activa o pagină protejată. În **Administrare**, indicatorul urmărește conexiunea RTDB prin `.info/connected`.
 
 ### Publicarea și verificarea regulilor RTDB
 
@@ -291,21 +291,53 @@ folosesc obiectul `error` cu câmpurile `code` și `message`.
 ID-ul rulării este un UUID. Coordonatele sunt WGS84 în ordinea longitudine,
 latitudine. Timpurile sunt ISO 8601 în UTC. Valorile PostgreSQL `bigint`,
 inclusiv nodurile și volumele în mililitri, sunt șiruri zecimale pentru
-a păstra precizia în JavaScript. API-ul de citire rulează fără autorizare
-Firebase în această etapă și rămâne accesibil local pe loopback.
+a păstra precizia în JavaScript. API-ul ascultă local pe loopback.
+Sănătatea serviciului și cele două endpointuri GIS sunt publice.
+Endpointurile `/api/v1/runs` cer `Authorization: Bearer <Firebase ID token>`
+și un rol RTDB `operator` sau `analyst`. Tokenurile lipsă, nevalide,
+expirate sau revocate primesc 401, rolurile nepermise primesc 403,
+iar dependențele Firebase indisponibile primesc 503.
 
 ```powershell
 $api = 'http://127.0.0.1:5000/api/v1'
 curl.exe -fsS "$api/gis/platforms"
 curl.exe -fsS "$api/gis/platforms/1"
-curl.exe -fsS "$api/runs"
-# Dacă lista conține o rulare, înlocuiește substituentul cu run_id.
-$run = '<UUID DIN LISTA DE RULĂRI>'
-curl.exe -fsS "$api/runs/$run"
-curl.exe -fsS "$api/runs/$run/containers"
-curl.exe -fsS "$api/runs/$run/vehicles"
-curl.exe -fsS "$api/runs/$run/routes"
+curl.exe -i "$api/runs"
 ```
+
+Ultima comandă trebuie să returneze 401.
+
+### Autorizarea Flask cu Firebase Admin (T17)
+
+1. În **Firebase Console → Project settings → General**, verifică ID-ul proiectului folosit și de Angular. În **Realtime Database**, copiază URL-ul instanței unde sunt atribuite rolurile la `/user_roles/<UID>`. Verifică utilizatorii demo și rolurile prin pașii de mai sus.
+2. În **Google Cloud Console → IAM & Admin → Service Accounts**, folosește un cont de serviciu dedicat din același proiect. Atribuie-i **Firebase Authentication Viewer** și **Firebase Realtime Database Viewer**. Proprietarul furnizează separat fișierul JSON autorizat și îl păstrează în `WasteOptima-local/deployment/`, cu acces local restricționat. Configurația Web Angular rămâne în fișierul ei separat. [Roluri IAM Firebase](https://firebase.google.com/docs/projects/iam/roles-predefined-product)
+3. Creează `WasteOptima-local/deployment/firebase.env` cu următoarele trei intrări. Păstrează profilul Supabase `runtime.env` și fișierul CA existente.
+
+```dotenv
+WASTEOPTIMA_FIREBASE_PROJECT_ID=ID_PROIECT_FIREBASE
+WASTEOPTIMA_FIREBASE_DATABASE_URL=https://NUME_BAZA.europe-west1.firebasedatabase.app
+WASTEOPTIMA_FIREBASE_ADMIN_FILE='D:/cale/privata/WasteOptima-local/deployment/firebase-admin-service-account.json'
+```
+
+Din rădăcina proiectului, validează profilurile și reconstruiește imaginea Flask la prima pornire după actualizare.
+
+```powershell
+& .\scripts\start-wasteoptima.ps1 -ValidateOnly
+& .\scripts\start-wasteoptima.ps1 -Build
+```
+
+Scriptul montează fișierul JSON doar în backend, în mod citire.
+Fără profilul Firebase, sănătatea serviciului și GIS rămân disponibile,
+iar cererile de simulare cu un token primesc 503. Verificarea tokenului
+folosește semnătura, proiectul, expirarea și starea contului din
+Firebase Authentication, apoi citește rolul curent din RTDB.
+[Verificarea tokenurilor Firebase](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+
+Pornește Angular cu `npm start` din `frontend/`, autentifică-te ca operator
+și selectează o rulare în Dashboard. În **Network** verifică răspunsurile
+200 pentru `runs`, `containers` și `vehicles`, fără să copiezi antetele.
+Reîncarcă pagina, schimbă rularea, apasă **Actualizează** și apoi
+**Deconectare**. Repetă cererea fără autentificare pentru a confirma 401.
 
 Migrația `0004_rest_api_reads.sql` adaugă doar `SELECT` pentru
 `wasteoptima_app` pe `simulation_run`, `run_platform`, `container`,
@@ -434,15 +466,8 @@ Ceasul rulării avansează până la cel mai nou moment acceptat. Rularea
 devine `completed` când toate containerele și vehiculele ajung la
 orizontul simulat. Volumele din PostgreSQL sunt întregi în mililitri.
 
-Verifică REST folosind UUID-ul afișat de simulator:
-
-```powershell
-$api = 'http://127.0.0.1:5000/api/v1'
-$run = '<UUID AFIȘAT DE SIMULATOR>'
-curl.exe -fsS "$api/runs/$run"
-curl.exe -fsS "$api/runs/$run/containers"
-curl.exe -fsS "$api/runs/$run/vehicles"
-```
+Autentifică-te în Dashboard ca operator și selectează rularea afișată de
+simulator pentru a verifica încărcarea containerelor și a vehiculelor.
 
 Pentru verificarea în PostgreSQL, folosește o sesiune `psql` separată și un
 serviciu libpq privat `wasteoptima_hosted_runtime` pregătit cu loginul

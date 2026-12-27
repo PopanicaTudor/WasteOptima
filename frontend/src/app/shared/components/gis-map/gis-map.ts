@@ -3,6 +3,7 @@ import {
   effect, ElementRef, inject, InjectionToken, input, isDevMode, signal, viewChild,
 } from '@angular/core';
 import type { ArcgisMap } from '@arcgis/map-components/components/arcgis-map';
+import { FirebaseService } from '../../../core/firebase/firebase.service';
 import { Icon } from '../icon/icon';
 import { loadMapCenter } from './gis-map.config';
 import {
@@ -196,6 +197,8 @@ export class GisMap {
   private readonly map = viewChild.required<ElementRef<ArcgisMap>>('map');
   private readonly initialize = inject(GIS_MAP_LOADER);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly getRunToken = (signal: AbortSignal) => this.firebase.getIdToken(signal);
+  private readonly firebase = inject(FirebaseService);
 
   constructor() {
     const controller = new AbortController();
@@ -244,7 +247,7 @@ export class GisMap {
     let runs: SimulationRun[];
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
-      runs = await fetchRuns(signal);
+      runs = await fetchRuns(signal, this.getRunToken);
       signal.throwIfAborted();
     } catch {
       if (!request.signal.aborted) this.runsState.set('error');
@@ -287,7 +290,7 @@ export class GisMap {
   private async loadVehicles(runId: string, signal: AbortSignal): Promise<void> {
     try {
       const request = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
-      const vehicles = await fetchRunVehicles(runId, request);
+      const vehicles = await fetchRunVehicles(runId, request, this.getRunToken);
       request.throwIfAborted();
       this.runVehicles.set(vehicles);
     } catch {
@@ -298,7 +301,7 @@ export class GisMap {
   private async loadContainers(run: SimulationRun, signal: AbortSignal): Promise<void> {
     try {
       const request = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
-      const data = await fetchRunMap(run, request);
+      const data = await fetchRunMap(run, request, this.getRunToken);
       request.throwIfAborted();
       this.runMap.set(data);
       this.containersState.set('ready');

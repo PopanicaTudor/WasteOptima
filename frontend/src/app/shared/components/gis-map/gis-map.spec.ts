@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { FirebaseService } from '../../../core/firebase/firebase.service';
 import { centerFromBoundary, loadMapCenter, SECTOR_6_FALLBACK } from './gis-map.config';
 import { GisMap, GIS_MAP_LOADER } from './gis-map';
 
@@ -36,6 +37,7 @@ describe('GisMap', () => {
   const fetchReference = vi.fn();
   const fetchSimulation = vi.fn();
   const fetchVehicles = vi.fn();
+  const getIdToken = vi.fn();
   beforeEach(() => {
     layers.addBoundary.mockReset().mockResolvedValue(undefined);
     layers.addPlatforms.mockReset().mockResolvedValue(undefined);
@@ -45,17 +47,21 @@ describe('GisMap', () => {
     layers.setVehiclesVisible.mockReset();
     fetchSimulation.mockReset().mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
     fetchVehicles.mockReset().mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
+    getIdToken.mockReset().mockResolvedValue('test-token');
     fetchReference.mockReset().mockResolvedValue(Response.json({ data: [] }));
     initialize.mockReset().mockResolvedValue(layers);
     vi.stubGlobal('fetch', (url: string | URL, options: RequestInit) => {
-      if (url === '/api/v1/gis/platforms') return fetchReference();
+      if (url === '/api/v1/gis/platforms') return fetchReference(url, options);
       if (typeof url === 'string' && url.endsWith('/vehicles')) return fetchVehicles(url, options);
       if (typeof url === 'string' && url.startsWith('/api/v1/runs')) return fetchSimulation(url, options);
       return Promise.resolve(new Response(null, { status: 404 }));
     });
     TestBed.configureTestingModule({
       imports: [GisMap],
-      providers: [{ provide: GIS_MAP_LOADER, useValue: initialize }],
+      providers: [
+        { provide: GIS_MAP_LOADER, useValue: initialize },
+        { provide: FirebaseService, useValue: { getIdToken } },
+      ],
     });
   });
 
@@ -78,6 +84,8 @@ describe('GisMap', () => {
     expect(content.querySelector('.map-controls')).toBeNull();
     expect(fetchSimulation).not.toHaveBeenCalled();
     expect(fetchVehicles).not.toHaveBeenCalled();
+    expect(getIdToken).not.toHaveBeenCalled();
+    expect(fetchReference).toHaveBeenCalledWith('/api/v1/gis/platforms', { signal: expect.anything() });
     expect(content.querySelector('.map-credit a')?.getAttribute('href'))
       .toBe('https://www.openstreetmap.org/copyright');
   });
@@ -227,6 +235,9 @@ describe('GisMap', () => {
     await vi.waitFor(() => expect(fetchSimulation).toHaveBeenCalledTimes(5));
     expect(fetchVehicles).toHaveBeenCalledTimes(3);
     expect(run.value).toBe('older');
+    for (const [, options] of [...fetchSimulation.mock.calls, ...fetchVehicles.mock.calls]) {
+      expect(options).toMatchObject({ headers: { Authorization: 'Bearer test-token' }, redirect: 'error' });
+    }
   });
 
   it('shows vehicle API failures and empty results independently of loaded containers', async () => {
