@@ -498,3 +498,61 @@ produce 253 de mesaje la fiecare cinci secunde. Folosește durate limitate
 pe Supabase și monitorizează spațiul ocupat. Istoricul se păstrează pentru
 verificări, fără ștergere automată în T12.
 [Aplicarea autorizată a migrației T12](docs/t09-hosted-deployment.md#activarea-workerului-t12)
+
+## Proiecția PostgreSQL în Firebase RTDB (T18)
+
+PostgreSQL păstrează starea autoritară. Workerul T12 confirmă mesajele AMQP
+după commit. Procesul separat `backend.firebase_sync` verifică versiunile
+persistate la fiecare două secunde și citește fiecare rulare într-o
+tranzacție PostgreSQL `REPEATABLE READ READ ONLY`. O tranzacție Firebase
+înlocuiește atomic proiecția acelei rulări. Versiunile sunt comparate numeric.
+Schema T18 gestionează întregul nod `/runs/<run_id>`.
+
+### Contul de serviciu și pornirea
+
+1. În proiectul Firebase configurat la T17, proprietarul furnizează un cont de serviciu separat pentru publicare. În **Google Cloud Console → IAM & Admin**, atribuie-i un rol cu `firebasedatabase.instances.get` și `firebasedatabase.instances.update`. Contul de autorizare Flask T17 rămâne Viewer. Permisiunile IAM RTDB se aplică la nivel de instanță. Aplicația limitează scrierile la `/runs/<run_id>`, iar regulile pentru clienți și `/user_roles` se aplică în continuare. [Permisiuni Firebase IAM](https://firebase.google.com/docs/projects/iam/permissions)
+2. Salvează fișierul JSON autorizat în directorul privat, de exemplu `WasteOptima-local/deployment/firebase-publisher-service-account.json`. În același director, creează `firebase-publisher.env` cu o singură intrare.
+
+```dotenv
+WASTEOPTIMA_FIREBASE_PUBLISHER_FILE='D:/cale/privata/WasteOptima-local/deployment/firebase-publisher-service-account.json'
+```
+
+Publisherul preia proiectul și URL-ul RTDB din `firebase.env` (T17).
+Verifică faptul că cele două conturi de serviciu au identități diferite și
+aparțin aceluiași proiect Firebase. Pentru PostgreSQL folosește profilul
+`runtime.env` și verificările TLS existente.
+
+Pornește Docker și workerul T12 conform instrucțiunilor anterioare. Din
+rădăcina proiectului, lansează publisherul în alt terminal cu același
+mediu Python folosit pentru T12.
+
+```powershell
+$python = '.\tmp\messaging-venv\Scripts\python.exe'
+& $python -m backend.firebase_sync
+```
+
+### Contractul RTDB pentru T21
+
+| Cheie în `/runs/<run_id>` | Date |
+|---|---|
+| `schema_version`, `state_version` | `1` numeric pentru schema proiecției, respectiv versiunea PostgreSQL ca șir zecimal |
+| `run_id`, `scenario_id`, `gis_dataset_id`, `strategy`, `status`, `simulated_time` | Metadatele rulării, starea, ceasul simulat UTC, marcajele de timp relevante, seed-ul, orizontul și pragul în puncte de bază |
+| `containers/<container_id>` | UUID-ul, platforma, fracția, coordonatele WGS84, capacitatea, volumul, surplusul, starea, ultimul moment simulat, `fill_basis_points` și `threshold_reached` |
+| `vehicles/<vehicle_id>` | UUID-ul, cheia logică, fracția, coordonatele WGS84, capacitatea, încărcătura, distanța, starea, ultimul moment simulat și `load_basis_points` |
+| `active_alerts/<container_id>` | Alertă `fill_threshold` cât timp volumul atinge sau depășește pragul rulării, cu fracție, platformă, volum, capacitate și grad de umplere |
+| `live_metrics` | `container_count`, `vehicle_count`, `active_alert_count`, `full_container_count`, `waste_volume_ml`, `excess_generated_ml`, `vehicle_load_ml`, `distance_travelled_mm` |
+
+Valorile `bigint`, volumele în mililitri, distanțele în milimetri și sumele
+lor sunt șiruri zecimale. Pentru comparația versiunilor, clientul T21
+poate folosi `BigInt`. Câmpurile SQL nule sunt omise, inclusiv ultimul
+moment simulat înainte de prima telemetrie. O colecție absentă în
+interiorul unei proiecții existente echivalează cu o colecție goală.
+Un nod de rulare absent în RTDB înseamnă că proiecția încă nu este
+disponibilă. Indicatorul de operațiuni de colectare și traseele active
+rămân nedisponibile în această proiecție, în așteptarea sarcinilor lor.
+
+### Reîncercare, repornire și verificare
+
+- La o eroare Firebase, procesul reîncearcă pentru rularea respectivă, cu întârzieri de 1, 2, 4, 8, 16 și cel mult 30 de secunde, verificate la fiecare ciclu de scanare. Citește din nou ultima stare comisă, inclusiv când nu sosesc mesaje MQTT.
+- La pornire, procesul verifică toate rulările PostgreSQL, inclusiv cele finalizate. Completează proiecțiile lipsă sau vechi. O versiune egală cu date identice nu generează o scriere. Un nod existent fără versiune validă, o versiune mai nouă în RTDB, o schemă necunoscută sau date diferite la aceeași versiune produc un avertisment și păstrează datele existente. Compară versiunile înainte de orice corecție manuală.
+- În **Firebase Console → Realtime Database → Data**, verifică `/runs/<run_id>` după o rulare demo. Compară versiunea, starea, containerele și vehiculele cu datele REST. Oprește publisherul, lasă workerul T12 să finalizeze rularea, apoi repornește publisherul după încheierea telemetriei. Verifică dacă proiecția ajunge la ultima versiune și starea `completed`.
