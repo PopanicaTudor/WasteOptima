@@ -162,9 +162,9 @@ reimportul numai în cadrul unei publicări autorizate.
 
 ### Activarea API-ului T10
 
-Release-ul T10 se încheie cu migrația 0004. Pe ramura T12, CLI verifică
-toate cele cinci migrații și comanda `migrate` le aplică pe cele în
-așteptare. Folosește pașii de mai jos pentru release-ul curent.
+Release-ul T10 se încheie cu migrația 0004. CLI verifică toate migrațiile
+distribuite, iar comanda `migrate` le aplică pe cele în așteptare.
+Folosește pașii pentru release-ul curent.
 
 ### Activarea workerului T12
 
@@ -182,7 +182,8 @@ $project = '<REFERINȚĂ PROIECT CONFIRMATĂ>'
 ```
 
 După confirmarea celor cinci migrații aplicate, zero în așteptare și
-privilegiile runtime, pornește workerul înaintea simulatorului.
+privilegiile runtime, pornește workerul înaintea simulatorului. Aceste
+numere descriu release-ul T12.
 [Comenzi și verificarea telemetriei](../README.md#persistența-telemetriei-t12)
 
 Dacă backendul folosește o imagine anterioară T10, reconstruiește-o și
@@ -201,6 +202,17 @@ Ultima cerere verifică răspunsul 401 fără autentificare. Configurează
 Firebase Admin pentru a verifica răspunsul autentificat. O instanță cu
 doar datele T09 răspunde atunci cu o listă de rulări goală.
 [Configurarea autorizării Flask](../README.md#autorizarea-flask-cu-firebase-admin-t17)
+
+### Activarea planificatorului T19
+
+Versiunea T19 adaugă migrația 0006 cu granturile de planificare. După
+aprobarea proprietarului, folosește aceleași ținte private și secvența
+`status`, `migrate --confirm-project ... --approve migrate`, `status`
+și `runtime-check`. Pentru o instanță T18, verificarea inițială trebuie
+să raporteze cinci migrații aplicate și una în așteptare. După aplicare,
+verifică șase migrații aplicate și zero în așteptare. Contractul de
+catalog și granturile restrânse T19 fac parte din verificarea runtime.
+[Comenzile planificatorului](../README.md#planificarea-traseelor-de-colectare-t19)
 
 ### Incidentul H.4 și conectivitatea
 

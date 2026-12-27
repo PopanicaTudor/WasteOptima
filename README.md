@@ -286,7 +286,7 @@ folosesc obiectul `error` cu câmpurile `code` și `message`.
 | `/api/v1/runs/<id>` | Stare, strategie, parametri de timp și legături către scenariu și setul GIS |
 | `/api/v1/runs/<id>/containers` | Containerele rulării, fracții, volume și coordonatele platformelor din rulare |
 | `/api/v1/runs/<id>/vehicles` | Vehiculele rulării, stare, încărcătură și poziție |
-| `/api/v1/runs/<id>/routes` | Traseele rulării, stare, distanță, timpi și geometrie GeoJSON `LineString` |
+| `/api/v1/runs/<id>/routes` | Traseele rulării, stare, distanță, timpi, geometrie GeoJSON `LineString` și opriri ordonate |
 
 ID-ul rulării este un UUID. Coordonatele sunt WGS84 în ordinea longitudine,
 latitudine. Timpurile sunt ISO 8601 în UTC. Valorile PostgreSQL `bigint`,
@@ -556,3 +556,75 @@ rămân nedisponibile în această proiecție, în așteptarea sarcinilor lor.
 - La o eroare Firebase, procesul reîncearcă pentru rularea respectivă, cu întârzieri de 1, 2, 4, 8, 16 și cel mult 30 de secunde, verificate la fiecare ciclu de scanare. Citește din nou ultima stare comisă, inclusiv când nu sosesc mesaje MQTT.
 - La pornire, procesul verifică toate rulările PostgreSQL, inclusiv cele finalizate. Completează proiecțiile lipsă sau vechi. O versiune egală cu date identice nu generează o scriere. Un nod existent fără versiune validă, o versiune mai nouă în RTDB, o schemă necunoscută sau date diferite la aceeași versiune produc un avertisment și păstrează datele existente. Compară versiunile înainte de orice corecție manuală.
 - În **Firebase Console → Realtime Database → Data**, verifică `/runs/<run_id>` după o rulare demo. Compară versiunea, starea, containerele și vehiculele cu datele REST. Oprește publisherul, lasă workerul T12 să finalizeze rularea, apoi repornește publisherul după încheierea telemetriei. Verifică dacă proiecția ajunge la ultima versiune și starea `completed`.
+
+## Planificarea traseelor de colectare (T19)
+
+Planificatorul folosește graful privat `data/processed/sector6_roads_routable.graphml`.
+Înregistrarea `graph_routable` a versiunii GIS asociate rulării furnizează
+SHA-256 și dimensiunea verificate înainte de citirea fișierului. Pentru
+un fișier identic din alt director privat, folosește `--graph <cale>`.
+
+Migrația `0006_route_planning.sql` acordă drepturi limitate pentru
+planificare și citirea opririlor. Pe Supabase, aplică migrația numai după
+aprobarea proprietarului, conform [pașilor pentru baza găzduită](docs/t09-hosted-deployment.md#activarea-planificatorului-t19).
+După migrare, reconstruiește imaginea Flask și repornește backendul cu
+`& .\scripts\start-wasteoptima.ps1 -Build`. În mediul Python folosit
+pentru worker actualizează dependențele cu `pip install -r backend/requirements.txt`.
+
+### Algoritm și limite
+
+Ordinea solicitărilor este prioritatea descrescătoare, apoi momentul
+creării și UUID-ul. Dintre vehiculele în așteptare din aceeași fracție,
+planificatorul alege vehiculul cu spațiu suficient și cea mai scurtă
+distanță suplimentară, cu departajare după UUID. Fiecare oprire rezervă
+volumul curent al containerului în mililitri din capacitatea rămasă.
+
+NetworkX calculează distanța pe muchii orientate, în metri. Poziția
+vehiculului se atașează nodului de drum cel mai apropiat. Geometria folosește
+muchiile selectate, inclusiv curbele OSM. Distanța de atașare în afara
+grafului nu este inclusă. O oprire în același nod are distanța zero.
+Solicitările fără vehicul compatibil, capacitate sau traseu rămân
+`pending`, cu motiv în raport. Algoritmul este greedy și evaluează
+următoarea oprire, cu vehicule eligibile fără traseu planificat sau activ.
+Un plan salvat rămâne fix între comenzi. Traseele, opririle și atribuirea
+solicitărilor se salvează în aceeași tranzacție, sub același lock de rulare
+folosit de T12. O tranzacție cu modificări avansează `state_version` o dată.
+
+### Demonstrație
+
+Pornește [workerul T12](#persistența-telemetriei-t12) și simulatorul în
+terminale separate. Pentru
+demonstrație, intervalul de 30 de secunde lasă timp pentru oprirea
+simulatorului după prima linie `Cycle 1`. Oprește simulatorul cu
+`Ctrl+C` după primul ciclu. În răspunsul autorizat
+`GET /api/v1/runs/<run_id>`, așteaptă starea `running` și
+`state_version` egal cu `42`, după aplicarea celor 40 de mesaje de
+la containere și a celor două mesaje de la vehicule.
+
+```powershell
+$python = '.\tmp\messaging-venv\Scripts\python.exe'
+& $python -m simulator --platforms 10 --vehicles 2 --seed 42 --interval-seconds 30 --duration-seconds 600
+```
+
+În Dashboard, ca operator, selectează rularea și identifică UUID-urile
+containerelor din răspunsul autorizat `/runs/<run_id>/containers`.
+Opțiunea repetabilă `--demo-container` pregătește până la zece solicitări
+programate pentru containere alese explicit. Fără `--apply`, comanda
+afișează o previzualizare și poate fi folosită inclusiv pentru rulări
+finalizate. Folosește aceleași UUID-uri la salvare.
+
+```powershell
+$run = '<UUID RULARE>'
+$container = '<UUID CONTAINER DISPONIBIL>'
+& $python -m backend.routing --run-id $run --demo-container $container
+& $python -m backend.routing --run-id $run --demo-container $container --apply
+```
+
+Pentru planificarea solicitărilor deja existente, rulează comanda fără
+`--demo-container`. Salvează numai în rulări inițializate, active sau
+puse în pauză. Repetă comanda după salvare și verifică în raport că nu
+apar rute sau rezervări duplicate. Endpointul autorizat
+`GET /api/v1/runs/<run_id>/routes` păstrează câmpurile T10 și adaugă
+`stops`, ordonat după `stop_no`. Opririle conțin ID-ul solicitării sau
+al punctului de descărcare, iar pentru solicitări includ informații
+despre container și platformă.

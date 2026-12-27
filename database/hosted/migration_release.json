@@ -18,5 +18,9 @@
   {
     "filename": "0005_telemetry_persistence.sql",
     "sha256": "f05afe9bd6a9a57d2d54dd71d02570de79be78c89ee55f83b808b6575cd7a120"
+  },
+  {
+    "filename": "0006_route_planning.sql",
+    "sha256": "6f72e320163a03d1ccb9472bb0f125ff505c6788ad6b9c761412f7eb9e081f2f"
   }
 ]

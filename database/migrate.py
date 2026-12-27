@@ -37,7 +37,7 @@ ALLOWED_STATEMENT = re.compile(
     r"|CREATE (?:UNIQUE )?INDEX [a-z_]\w*\s+ON wasteoptima\.[a-z_]\w*\s*\("
     r"|INSERT INTO wasteoptima\.waste_fraction\s*\("
     r"|GRANT (?:SELECT|INSERT) ON (?:wasteoptima\.[a-z_]\w*\s*,\s*)*wasteoptima\.[a-z_]\w*\s+TO wasteoptima_app\s*$"
-    r"|GRANT UPDATE \([a-z_]\w*(?:\s*,\s*[a-z_]\w*)*\)\s+ON wasteoptima\.[a-z_]\w*\s+TO wasteoptima_app\s*$)",
+    r"|GRANT (?:INSERT|UPDATE) \([a-z_]\w*(?:\s*,\s*[a-z_]\w*)*\)\s+ON wasteoptima\.[a-z_]\w*\s+TO wasteoptima_app\s*$)",
     re.IGNORECASE,
 )
 
