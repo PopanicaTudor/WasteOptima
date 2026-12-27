@@ -1,5 +1,10 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { FirebaseService } from '../../../core/firebase/firebase.service';
+import { SimulationApi } from '../../../core/simulation/simulation-api.service';
+import { RunVehicle, VEHICLE_STATUSES } from '../../../core/simulation/simulation.models';
 import { createVehicleLayer, vehicleFractionExpression } from './gis-map.layers';
-import { fetchRunVehicles, matchingVehicles, RunVehicle, vehicleLoadBasisPoints, VEHICLE_STATUSES } from './gis-map.vehicles';
+import { matchingVehicles, vehicleLoadBasisPoints } from './gis-map.vehicles';
 
 const vehicle: RunVehicle = {
   run_id: 'test-run',
@@ -17,15 +22,22 @@ const vehicle: RunVehicle = {
 const getToken = async () => 'test-token';
 
 describe('vehicle API mapping', () => {
+  let api: SimulationApi;
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [{ provide: FirebaseService, useValue: {
+      getIdToken: getToken, sessionState: signal({ status: 'authenticated', role: 'operator', user: { uid: 'demo' } }),
+    } }] });
+    api = TestBed.inject(SimulationApi);
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it('uses the selected run and preserves UUIDs, coordinates and bigint strings', async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ data: [vehicle] }));
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
-    expect(await fetchRunVehicles('test-run', signal, getToken)).toEqual([vehicle]);
+    expect(await api.vehicles('test-run', signal)).toEqual([vehicle]);
     expect(fetch).toHaveBeenCalledWith('/api/v1/runs/test-run/vehicles', {
-      signal, headers: { Authorization: 'Bearer test-token' }, redirect: 'error',
+      signal, headers: { Authorization: 'Bearer test-token' }, redirect: 'error', mode: 'same-origin',
     });
   });
 
@@ -34,7 +46,7 @@ describe('vehicle API mapping', () => {
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
     fetch.mockResolvedValueOnce(Response.json({ data: [] }));
-    expect(await fetchRunVehicles('test-run', signal, getToken)).toEqual([]);
+    expect(await api.vehicles('test-run', signal)).toEqual([]);
     for (const data of [
       [{ ...vehicle, run_id: 'another-run' }],
       [{ ...vehicle, latitude: 91 }],
@@ -43,10 +55,10 @@ describe('vehicle API mapping', () => {
       [vehicle, vehicle],
     ]) {
       fetch.mockResolvedValueOnce(Response.json({ data }));
-      await expect(fetchRunVehicles('test-run', signal, getToken)).rejects.toThrow('Invalid run vehicle response');
+      await expect(api.vehicles('test-run', signal)).rejects.toThrow('Invalid simulation response');
     }
     fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
-    await expect(fetchRunVehicles('test-run', signal, getToken)).rejects.toThrow('API unavailable');
+    await expect(api.vehicles('test-run', signal)).rejects.toThrow('API unavailable');
   });
 });
 

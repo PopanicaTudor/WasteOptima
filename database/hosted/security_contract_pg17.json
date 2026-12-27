@@ -18,6 +18,10 @@
     "vehicle",
     "waste_fraction"
   ],
+  "runtime_read_columns": {
+    "collection_operation": ["actual_volume_ml", "attempt_no", "failure_code", "finished_sim_at", "operation_id", "route_id", "run_id", "started_sim_at", "status", "stop_no"],
+    "disposal_point": ["disposal_point_id", "latitude", "longitude", "name", "run_id"]
+  },
   "runtime_inserts": ["container", "run_platform", "simulation_run", "simulation_scenario", "telemetry", "vehicle"],
   "runtime_insert_columns": {
     "collection_request": ["container_id", "created_sim_at", "fraction_code", "priority", "request_id", "request_type", "run_id", "updated_sim_at"],

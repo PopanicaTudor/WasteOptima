@@ -1,4 +1,6 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { User } from 'firebase/auth';
 import { FirebaseService } from '../../../core/firebase/firebase.service';
 import { centerFromBoundary, loadMapCenter, SECTOR_6_FALLBACK } from './gis-map.config';
 import { GisMap, GIS_MAP_LOADER } from './gis-map';
@@ -60,7 +62,9 @@ describe('GisMap', () => {
       imports: [GisMap],
       providers: [
         { provide: GIS_MAP_LOADER, useValue: initialize },
-        { provide: FirebaseService, useValue: { getIdToken } },
+        { provide: FirebaseService, useValue: {
+          getIdToken, sessionState: signal({ status: 'authenticated', role: 'operator', user: { uid: 'demo' } as User }),
+        } },
       ],
     });
   });
@@ -160,8 +164,10 @@ describe('GisMap', () => {
     };
     const older = { ...latest, run_id: 'older', created_at: '2026-01-01T00:00:00Z', threshold_basis_points: 3000 };
     const container = {
-      run_id: 'older', run_platform_id: 'older-platform', platform_label: 'Platformă test',
+      run_id: 'older', container_id: 'older-container', run_platform_id: 'older-platform', platform_label: 'Platformă test',
       longitude: 26.02, latitude: 44.44, fraction_code: 'RESIDUAL', volume_ml: '30', capacity_ml: '100',
+      reference_platform_id: null, routing_node: '1', initial_volume_ml: '0', excess_generated_ml: '0',
+      status: 'available', last_simulated_at: null,
     };
     const vehicle = {
       run_id: 'older', vehicle_id: '00000000-0000-4000-8000-000000000001', logical_key: 'vehicle-1',
@@ -246,8 +252,10 @@ describe('GisMap', () => {
       created_at: '2026-01-02T00:00:00Z', threshold_basis_points: 8000,
     };
     const container = {
-      run_id: 'active', run_platform_id: 'active-platform', platform_label: 'Platformă test',
+      run_id: 'active', container_id: 'active-container', run_platform_id: 'active-platform', platform_label: 'Platformă test',
       longitude: 26.02, latitude: 44.44, fraction_code: 'RESIDUAL', volume_ml: '30', capacity_ml: '100',
+      reference_platform_id: null, routing_node: '1', initial_volume_ml: '0', excess_generated_ml: '0',
+      status: 'available', last_simulated_at: null,
     };
     fetchSimulation.mockImplementation((url: string) =>
       Promise.resolve(Response.json({ data: url === '/api/v1/runs' ? [run] : [container] })),

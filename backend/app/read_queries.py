@@ -71,3 +71,25 @@ ROUTES = """
     WHERE r.run_id = %s
     ORDER BY p.created_sim_at, p.route_id
 """
+
+OPERATIONS = """
+    SELECT r.run_id, o.operation_id, o.route_id, o.stop_no, o.attempt_no,
+           s.fraction_code, v.vehicle_id, v.logical_key AS vehicle_logical_key,
+           s.request_id, c.container_id, p.run_platform_id, p.reference_platform_id,
+           p.logical_key AS platform_logical_key, p.label AS platform_label,
+           s.disposal_point_id, d.name AS disposal_point_name,
+           COALESCE(p.longitude, d.longitude) AS longitude, COALESCE(p.latitude, d.latitude) AS latitude,
+           o.status, o.actual_volume_ml::text, o.started_sim_at, o.finished_sim_at, o.failure_code
+    FROM wasteoptima.simulation_run AS r
+    LEFT JOIN wasteoptima.collection_operation AS o ON o.run_id = r.run_id
+        AND o.status IN ('succeeded', 'failed', 'cancelled') AND o.finished_sim_at IS NOT NULL
+    LEFT JOIN wasteoptima.route_stop AS s ON s.run_id = o.run_id AND s.route_id = o.route_id AND s.stop_no = o.stop_no
+    LEFT JOIN wasteoptima.route AS t ON t.run_id = o.run_id AND t.route_id = o.route_id
+    LEFT JOIN wasteoptima.vehicle AS v ON v.run_id = t.run_id AND v.vehicle_id = t.vehicle_id
+    LEFT JOIN wasteoptima.collection_request AS q ON q.run_id = s.run_id AND q.request_id = s.request_id
+    LEFT JOIN wasteoptima.container AS c ON c.run_id = q.run_id AND c.container_id = q.container_id
+    LEFT JOIN wasteoptima.run_platform AS p ON p.run_id = c.run_id AND p.run_platform_id = c.run_platform_id
+    LEFT JOIN wasteoptima.disposal_point AS d ON d.run_id = s.run_id AND d.disposal_point_id = s.disposal_point_id
+    WHERE r.run_id = %s
+    ORDER BY o.finished_sim_at DESC, o.operation_id
+"""

@@ -183,7 +183,10 @@ def verify_runtime(connection, *, admin="postgres"):
              "runtime schema USAGE is missing.")
     query = (
         """SELECT c.relname, has_table_privilege(c.oid, 'SELECT') AS read_table,
-                  has_any_column_privilege(c.oid, 'SELECT') AS read_columns,
+                  ARRAY(SELECT a.attname::text FROM pg_catalog.pg_attribute a
+                        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                          AND has_column_privilege(c.oid, a.attnum, 'SELECT')
+                        ORDER BY a.attname) AS read_columns,
                   has_table_privilege(c.oid, 'INSERT') AS insert_table,
                   ARRAY(SELECT a.attname::text FROM pg_catalog.pg_attribute a
                         WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -204,11 +207,12 @@ def verify_runtime(connection, *, admin="postgres"):
     with connection.cursor(row_factory=dict_row) as cursor:
         access = cursor.execute(query).fetchall()
     _require(sorted(row["relname"] for row in access if row["read_table"]) == SECURITY["runtime_reads"]
+             and {row["relname"]: row["read_columns"] for row in access
+                  if row["read_columns"] and not row["read_table"]} == SECURITY["runtime_read_columns"]
              and sorted(row["relname"] for row in access if row["insert_table"]) == SECURITY["runtime_inserts"]
              and {row["relname"]: row["insert_columns"] for row in access
                   if row["insert_columns"] and not row["insert_table"]} == SECURITY["runtime_insert_columns"]
              and {row["relname"]: row["updated_columns"] for row in access if row["updated_columns"]}
              == SECURITY["runtime_updates"]
-             and all(row["read_table"] == row["read_columns"]
-                     and not row["other_access"] and not row["grant_access"] for row in access),
+             and all(not row["other_access"] and not row["grant_access"] for row in access),
              "unexpected runtime table or column privileges.")
