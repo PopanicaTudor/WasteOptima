@@ -628,3 +628,80 @@ apar rute sau rezervări duplicate. Endpointul autorizat
 `stops`, ordonat după `stop_no`. Opririle conțin ID-ul solicitării sau
 al punctului de descărcare, iar pentru solicitări includ informații
 despre container și platformă.
+
+## Istoricul operațiunilor de colectare (T20)
+
+Pagina **Istoric** este disponibilă rolurilor `operator` și `analyst`.
+Selectează inițial ultima rulare creată. **Actualizează** reîncarcă lista și
+istoricul rulării selectate. Filtrele de fracție și stare se aplică local,
+iar orele simulate se afișează în UTC. Un volum indisponibil apare separat
+de `0 L`.
+
+### Contractul REST
+
+`GET /api/v1/runs/<run_id>/operations` cere `Authorization: Bearer <token Firebase>`
+și returnează `{"data": [...]}`. Înregistrările provin din `collection_operation`.
+Sunt incluse încercările `succeeded`, `failed` și `cancelled`, ordonate după
+`finished_sim_at` descrescător și apoi după `operation_id` crescător. O rulare
+existentă poate întoarce `{"data": []}`. Traseele planificate și telemetria
+singure lasă istoricul gol.
+
+| Câmpuri | Semnificație |
+| --- | --- |
+| `run_id`, `operation_id`, `route_id`, `stop_no`, `attempt_no` | Rularea, încercarea și oprirea asociată |
+| `fraction_code`, `vehicle_id`, `vehicle_logical_key` | Fracția și identificarea vehiculului |
+| `request_id`, `container_id`, `run_platform_id`, `reference_platform_id`, `platform_logical_key`, `platform_label` | Locația de colectare, cu `null` unde relația sau eticheta lipsește |
+| `disposal_point_id`, `disposal_point_name`, `longitude`, `latitude` | Punctul de descărcare, dacă oprirea îl vizează, și coordonatele WGS84 ale locației |
+| `status`, `actual_volume_ml`, `started_sim_at`, `finished_sim_at`, `failure_code` | Rezultat, mililitri ca șir zecimal sau `null`, date ISO 8601 în UTC și codul de eroare, dacă există |
+
+Erorile folosesc `{"error":{"code":"…","message":"…"}}`, cu `400`
+pentru UUID invalid, `401` pentru token absent sau invalid, `403` pentru rol
+nepermis, `404` pentru rulare inexistentă și `503` pentru o dependență
+indisponibilă.
+
+### Migrare și verificare
+
+Migrația `0007_collection_history_reads.sql` acordă rolului `wasteoptima_app`
+citire doar pe coloanele folosite din `collection_operation` și `disposal_point`.
+Pe baza găzduită, cere aprobarea proprietarului înaintea migrării. Folosește
+mediul Python și țintele private configurate în
+[procedura găzduită](docs/t09-hosted-deployment.md#ținte-administrative-și-securitate).
+Pentru o instanță actualizată până la T19, `status` va afișa șase migrații
+aplicate și una în așteptare. După migrare sunt așteptate șapte aplicate
+și zero în așteptare.
+
+```powershell
+$private = (Resolve-Path '..\WasteOptima-local').Path
+$python = Join-Path $private 'deployment/venv/Scripts/python.exe'
+$migrator = Join-Path $private 'deployment/migrator.json'
+$runtime = Join-Path $private 'deployment/runtime.json'
+$project = '<REFERINȚĂ PROIECT CONFIRMATĂ>'
+& $python -B -m database.hosted --target $migrator status
+& $python -B -m database.hosted --target $migrator migrate --confirm-project $project --approve migrate
+& $python -B -m database.hosted --target $migrator status
+& $python -B -m database.hosted --target $runtime runtime-check
+& .\scripts\start-wasteoptima.ps1 -Build
+```
+
+Pentru verificarea locală a istoricului populat, folosește instanța
+PostgreSQL temporară. Testul creează încercări reușite, eșuate și anulate
+și verifică accesul cu rolul runtime. Rulează comenzile din rădăcina proiectului.
+
+```powershell
+docker compose build backend
+& .\database\test-postgres.ps1 -Action test -PostgresImage postgres:17.12 -PytestArguments @('backend/tests')
+& .\database\test-postgres.ps1 -Action hosted-test -PostgresImage postgres:17.12
+Push-Location frontend
+npm test -- --watch=false
+$output = Join-Path $env:TEMP ('wasteoptima-t20-' + [Guid]::NewGuid().ToString('N'))
+npm run build -- --output-path $output
+Pop-Location
+```
+
+Pentru verificarea în browser, pornește frontendul cu `npm start` din
+`frontend` și folosește configurația Firebase T17 existentă. Intră în
+**Istoric** ca operator sau analist, schimbă simularea, aplică filtrele și
+apasă **Actualizează**. În fila **Network** verifică răspunsul la
+`/api/v1/runs/<run_id>/operations`, fără a copia tokenul. O rulare cu doar
+telemetrie sau trasee planificate afișează mesajul de istoric gol.
+Verifică separat că un administrator este redirecționat din `/history`.

@@ -261,7 +261,7 @@ def migrator(ca):
 @pytest.fixture
 def installed(provisioned, ca):
     with migrator(ca) as (connection, check):
-        assert run_on_verified_connection(connection, apply=True, verify_catalog=check).applied_now == 6
+        assert run_on_verified_connection(connection, apply=True, verify_catalog=check).applied_now == 7
 
 
 def _managed_acl(connection):
@@ -320,26 +320,26 @@ def test_migration_status_and_rerun_with_no_gis(provisioned, ca):
             assert connection.execute("SHOW transaction_read_only").fetchone() == ("on",)
             check(actual, expected)
 
-        assert run_on_verified_connection(connection, apply=False, verify_catalog=read_only_check).pending == 6
-        assert run_on_verified_connection(connection, apply=True, verify_catalog=check).applied_now == 6
-        assert run_on_verified_connection(connection, apply=False, verify_catalog=read_only_check).applied == 6
+        assert run_on_verified_connection(connection, apply=False, verify_catalog=read_only_check).pending == 7
+        assert run_on_verified_connection(connection, apply=True, verify_catalog=check).applied_now == 7
+        assert run_on_verified_connection(connection, apply=False, verify_catalog=read_only_check).applied == 7
         assert run_on_verified_connection(connection, apply=True, verify_catalog=check).applied_now == 0
     assert counts(ca) == (0,) * 10
 
 
-@pytest.mark.parametrize("prefix", [3, 4, 5])
+@pytest.mark.parametrize("prefix", [3, 4, 5, 6])
 def test_hosted_upgrade_from_previous_release(provisioned, ca, prefix):
     migrations = migration_release.load_approved_migrations()
     with migrator(ca) as (connection, check):
         assert run_on_verified_connection(connection, apply=True, migrations=migrations[:prefix],
                                           verify_catalog=check).applied_now == prefix
         status = run_on_verified_connection(connection, apply=False, migrations=migrations, verify_catalog=check)
-        assert (status.applied, status.pending) == (prefix, 6 - prefix)
+        assert (status.applied, status.pending) == (prefix, 7 - prefix)
     with connect_fixture("wasteoptima_app", tls_root=ca) as connection:
         assert connection.execute("SELECT to_regclass('wasteoptima.telemetry') IS NOT NULL").fetchone() == (prefix >= 5,)
     with migrator(ca) as (connection, check):
         status = run_on_verified_connection(connection, apply=True, migrations=migrations, verify_catalog=check)
-        assert (status.applied, status.pending, status.applied_now) == (6, 0, 6 - prefix)
+        assert (status.applied, status.pending, status.applied_now) == (7, 0, 7 - prefix)
     with connect_fixture("wasteoptima_app", tls_root=ca) as connection, connection.transaction():
         hosted.read_only_session(connection)
         policy.verify_runtime(connection, admin=ADMIN)
@@ -373,7 +373,7 @@ def test_hosted_uses_prechecked_migrations(provisioned, ca, release_files, targe
     if action == "publish":
         assert result["created"]
     else:
-        assert (result["applied"], result["pending"], result["applied_now"]) == (6, 0, 6 if action == "migrate" else 0)
+        assert (result["applied"], result["pending"], result["applied_now"]) == (7, 0, 7 if action == "migrate" else 0)
     with connect_fixture("postgres", tls_root=ca) as connection:
         assert connection.execute(
             "SELECT version, filename, checksum FROM wasteoptima.schema_migration ORDER BY version"
@@ -515,7 +515,7 @@ def test_uncertain_acknowledgement_uses_fresh_status(provisioned, ca):
         with pytest.raises(psycopg.OperationalError, match="synthetic"):
             run_on_verified_connection(LostAcknowledgement(connection), apply=True, verify_catalog=check)
     with migrator(ca) as (connection, check):
-        assert run_on_verified_connection(connection, apply=False, verify_catalog=check).applied == 6
+        assert run_on_verified_connection(connection, apply=False, verify_catalog=check).applied == 7
         assert run_on_verified_connection(connection, apply=True, verify_catalog=check).applied_now == 0
 
 
@@ -534,7 +534,7 @@ def test_concurrent_hosted_migrations_recheck_under_lock(provisioned, ca):
                     break
                 time.sleep(0.03)
             assert waiting == 2
-        assert sorted(job.result(timeout=15) for job in jobs) == [0, 6]
+        assert sorted(job.result(timeout=15) for job in jobs) == [0, 7]
 
 
 def counts(ca):
@@ -649,13 +649,14 @@ def test_synthetic_schema_backup_restores_to_separate_verified_database(installe
         for privilege, key in (("SELECT", "runtime_reads"), ("INSERT", "runtime_inserts")):
             tables = sql.SQL(", ").join(sql.Identifier("wasteoptima", name) for name in policy.SECURITY[key])
             connection.execute(sql.SQL("GRANT {} ON {} TO wasteoptima_app").format(sql.SQL(privilege), tables))
-        for privilege, key in (("INSERT", "runtime_insert_columns"), ("UPDATE", "runtime_updates")):
+        for privilege, key in (("SELECT", "runtime_read_columns"), ("INSERT", "runtime_insert_columns"),
+                               ("UPDATE", "runtime_updates")):
             for table, names in policy.SECURITY[key].items():
                 columns = sql.SQL(", ").join(map(sql.Identifier, names))
                 connection.execute(sql.SQL("GRANT {} ({}) ON {} TO wasteoptima_app").format(
                     sql.SQL(privilege), columns, sql.Identifier("wasteoptima", table)))
     with migrator(ca) as (connection, check):
-        assert run_on_verified_connection(connection, apply=False, verify_catalog=check).applied == 6
+        assert run_on_verified_connection(connection, apply=False, verify_catalog=check).applied == 7
     with connect_fixture("wasteoptima_app", tls_root=ca) as connection, connection.transaction():
         hosted.read_only_session(connection)
         policy.verify_runtime(connection, admin=ADMIN)

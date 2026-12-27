@@ -6,11 +6,11 @@ import GeoJSONLayer from '@arcgis/core/layers/GeoJSONLayer.js';
 import UniqueValueRenderer from '@arcgis/core/renderers/UniqueValueRenderer.js';
 import SimpleMarkerSymbol from '@arcgis/core/symbols/SimpleMarkerSymbol.js';
 import {
-  FILL_COLORS, FRACTION_OPTIONS, FractionFilter, RunMapData, classifyFill, platformFill,
+  FILL_COLORS, RunMapData, classifyFill, platformFill,
 } from './gis-map.operations';
 import type { CollectionPlatform } from './gis-map.platforms';
 import { operationalPopup, referencePopup, vehiclePopup } from './gis-map.popups';
-import { RunVehicle, VEHICLE_STATUSES } from './gis-map.vehicles';
+import { FRACTION_OPTIONS, FractionFilter, RunVehicle, VEHICLE_STATUSES } from '../../../core/simulation/simulation.models';
 
 export function createBoundaryLayer(url: string): GeoJSONLayer {
   return new GeoJSONLayer({

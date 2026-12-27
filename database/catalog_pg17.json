@@ -169,5 +169,35 @@
       "vehicle": "246c7884a7bfd7ffbab0b9b2788b0538cc04e00d20832f676f1251e3212d440b",
       "waste_fraction": "d9be529368e08ee31668009676b194754d917f3128d0961758a1b9b6229f487f"
     }
+  },
+  "7": {
+    "groups": {
+      "database_access": "3a4313728bb66ac06ca0faa19cc02df1cdba6775b5982e9359ffc63f0fb6ad05",
+      "default_grants": "1d340a9c38e2d43e88a9f6671d6e9bd2065dda51f2c5b872b7449e9b931a29b5",
+      "membership": "f108d2a98a2f993de7f4f0972087ce4065d03162922734d40d10471962a860be",
+      "namespace_objects": "bc0964814cc7666c8ff9e725fa1e672f0c471ed6e30803070a374a1ee307fd0b",
+      "roles": "0bc4de0862dda1ac8d48723a802d4c1bfc00eff0fdb3de58206484a0e62bb32a",
+      "schema": "76038614b8cf34cbafe4b8a37c9d98dabc246e52203f9b490c53b94275bcab42"
+    },
+    "objects": {
+      "collection_operation": "9327167abacced1954ec7207a941e1a0a94218072d9a350d2363113cd0b6a2d3",
+      "collection_platform": "78320b4e87acb0342cb70020c14e39e87fa941204d8ebb20052bac473be51a33",
+      "collection_request": "25b595c54cd10bb48dea20d898b8714170775dc46613131d96dcd9c9a5e3b8c3",
+      "container": "70c0cdc370a70730b985e77b71f749fd4914e67989920eaa952ba88ffbdb4fad",
+      "disposal_point": "54d300f6ad8a6b6d9b0dae0841bf428d19ba6754428308d21ee3cd07c18199a6",
+      "gis_artifact": "c0d8652fea97c37507bd794306fbf010412c9041e3e9dad315476da3207be9d4",
+      "gis_dataset_version": "e8e449fb36ba9643cc57a59c50497b9047d52b8d292fc0595a3d2b2ee7f231d2",
+      "population_assignment": "a6e8c9f2b842dd5ba596dabf532b96886e537fdaed202ed93a2f5c3b03b3a0b9",
+      "population_cell": "01247ea131213de007d73c312e9bfb574ab0bc533b7640934390698fa3eee88a",
+      "route": "72ba180ab00c6a62f48acabdd5975828f452fd907ab388cc9d83063fa7e8b1bd",
+      "route_stop": "67c45adb82882ea938fbbb8e3e7979ee7002e8513f6f35f043339bfac2271a21",
+      "run_platform": "e911258c45edc0293446b66b573a01e2c14c4276ebf41a4bf6d95e630d95cb2d",
+      "schema_migration": "9ef7dd09bd3c4ec4d227480361de4d4156b75aabed57df5796e962f511d98ef9",
+      "simulation_run": "36974105f422de546b4a260ac41aa523b455b00ecf4bfc0cba5c2364230a77e6",
+      "simulation_scenario": "e78b622770098823616198c142152bab401847eebe8b3acc7273279fdd4672f4",
+      "telemetry": "9210ecca7d9c1d1e21a54bcba84ad6c5cf0f25467cd81392bf297415fef4ecc4",
+      "vehicle": "246c7884a7bfd7ffbab0b9b2788b0538cc04e00d20832f676f1251e3212d440b",
+      "waste_fraction": "d9be529368e08ee31668009676b194754d917f3128d0961758a1b9b6229f487f"
+    }
   }
 }

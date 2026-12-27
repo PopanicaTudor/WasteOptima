@@ -1,5 +1,6 @@
 import os
-from uuid import uuid4
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -65,7 +66,8 @@ def api_data(migrated):
                    longitude=longitude, latitude=44.4, routing_node=ROUTING_NODE)
             insert(connection, "container", **container(model, container_id=shared["container_id"], volume_ml=volume))
             insert(connection, "vehicle", **vehicle(model, vehicle_id=shared["vehicle_id"],
-                                                      longitude=longitude, load_ml=volume))
+                                                      longitude=longitude, load_ml=volume,
+                                                      logical_key="vehicle-1" if run is first else "vehicle-2"))
             insert(connection, "route", run_id=model["run_id"], route_id=shared["route_id"],
                    vehicle_id=shared["vehicle_id"], fraction_code="PLASTIC_METAL", geometry=Jsonb(GEOMETRY),
                    planned_distance_m=123.25, created_sim_at=ORIGIN)
@@ -136,9 +138,68 @@ def test_run_child_collections_are_isolated(client, api_data, resource, key):
             assert item["created_sim_at"] == "2026-01-01T00:00:00Z"
 
 
+def test_operation_history_reads_terminal_attempts_in_order(client, api_data):
+    _, first, second, empty, shared = api_data
+    run_id = first["run_id"]
+    assert get_data(client, f"/runs/{run_id}/operations") == []  # A planned route alone has no history.
+
+    with connect_fixture() as connection, connection.transaction():
+        connection.execute("SET LOCAL ROLE wasteoptima_owner")
+        for run in (first, second):
+            run = run["run_id"]
+            request_id = uuid4()
+            insert(connection, "collection_request", run_id=run, request_id=request_id,
+                   container_id=shared["container_id"], fraction_code="PLASTIC_METAL", request_type="scheduled",
+                   priority=0, created_sim_at=ORIGIN, updated_sim_at=ORIGIN)
+            insert(connection, "route_stop", run_id=run, route_id=shared["route_id"], stop_no=1,
+                   fraction_code="PLASTIC_METAL", request_id=request_id)
+        disposal_id = uuid4()
+        insert(connection, "disposal_point", run_id=run_id, disposal_point_id=disposal_id,
+               logical_key="disposal-1", name="Transfer station", longitude=26.2, latitude=44.5, routing_node=1)
+        insert(connection, "route_stop", run_id=run_id, route_id=shared["route_id"], stop_no=2,
+               fraction_code="PLASTIC_METAL", disposal_point_id=disposal_id)
+
+        def add_attempt(run, operation_no, status, *, stop=1, **fields):
+            insert(connection, "collection_operation", run_id=run, operation_id=UUID(int=operation_no),
+                   route_id=shared["route_id"], stop_no=stop, attempt_no=operation_no, status=status,
+                   command_id=uuid4(), incident_details=Jsonb({"private": True}), **fields)
+
+        finish = datetime.fromisoformat(ORIGIN) + timedelta(seconds=5)
+        add_attempt(run_id, 3, "failed", finished_sim_at=ORIGIN, failure_code="blocked")
+        add_attempt(run_id, 1, "succeeded", actual_volume_ml=ROUTING_NODE, started_sim_at=ORIGIN,
+                    finished_sim_at=finish, confirmation_message_id=uuid4())
+        add_attempt(run_id, 2, "cancelled", stop=2, finished_sim_at=finish)
+        add_attempt(run_id, 4, "executing", started_sim_at=finish)
+        add_attempt(second["run_id"], 1, "succeeded", actual_volume_ml=0, started_sim_at=ORIGIN, finished_sim_at=finish)
+
+    rows = get_data(client, f"/runs/{run_id}/operations")
+    assert [row["operation_id"] for row in rows] == [str(UUID(int=no)) for no in (1, 2, 3)]
+    success, cancelled, failed = rows
+    assert success == {
+        "run_id": str(run_id), "operation_id": str(UUID(int=1)), "route_id": str(shared["route_id"]),
+        "stop_no": 1, "attempt_no": 1, "fraction_code": "PLASTIC_METAL", "vehicle_id": str(shared["vehicle_id"]),
+        "vehicle_logical_key": "vehicle-1", "request_id": success["request_id"],
+        "container_id": str(shared["container_id"]), "run_platform_id": str(shared["platform"]),
+        "reference_platform_id": 1, "platform_logical_key": "test-site", "platform_label": None,
+        "disposal_point_id": None, "disposal_point_name": None, "longitude": LONGITUDE, "latitude": 44.4,
+        "status": "succeeded", "actual_volume_ml": str(ROUTING_NODE), "started_sim_at": "2026-01-01T00:00:00Z",
+        "finished_sim_at": "2026-01-01T00:00:05Z", "failure_code": None,
+    }
+    assert UUID(success["request_id"])
+    assert cancelled["status"] == "cancelled" and cancelled["disposal_point_id"] == str(disposal_id)
+    assert cancelled["disposal_point_name"] == "Transfer station" and cancelled["longitude"] == 26.2
+    assert cancelled["run_platform_id"] is None and cancelled["container_id"] is None
+    assert cancelled["failure_code"] is None and cancelled["actual_volume_ml"] is None
+    assert failed["status"] == "failed" and failed["failure_code"] == "blocked"
+    assert failed["started_sim_at"] is None and failed["actual_volume_ml"] is None
+    (other,) = get_data(client, f"/runs/{second['run_id']}/operations")
+    assert other["actual_volume_ml"] == "0" and other["vehicle_logical_key"] == "vehicle-2"
+    assert get_data(client, f"/runs/{empty['run_id']}/operations") == []
+
+
 @pytest.mark.parametrize("path", [
     "/gis/platforms/0", "/gis/platforms/-1", "/gis/platforms/2147483648", "/gis/platforms/not-an-id",
-    "/runs/no-id", "/runs/no-id/containers", "/runs/no-id/vehicles", "/runs/no-id/routes",
+    "/runs/no-id", "/runs/no-id/containers", "/runs/no-id/vehicles", "/runs/no-id/routes", "/runs/no-id/operations",
 ])
 def test_invalid_identifiers_are_rejected_before_connection(app, path, monkeypatch):
     def unexpected_query(*args, **kwargs):
@@ -152,7 +213,8 @@ def test_invalid_identifiers_are_rejected_before_connection(app, path, monkeypat
 
 def test_missing_platform_run_and_children(client):
     missing = f"/runs/{uuid4()}"
-    for path in ("/gis/platforms/1", missing, missing + "/containers", missing + "/vehicles", missing + "/routes"):
+    for path in ("/gis/platforms/1", missing, missing + "/containers", missing + "/vehicles", missing + "/routes",
+                 missing + "/operations"):
         response = client.get("/api/v1" + path)
         assert response.status_code == 404
         assert response.get_json()["error"]["code"] == "not_found"

@@ -15,7 +15,8 @@ from google.auth.credentials import AnonymousCredentials
 from backend.app import create_app, firebase_authorization as authorization, routes
 
 RUN_ID = "00000000-0000-4000-8000-000000000001"
-RUN_PATHS = ("/runs", f"/runs/{RUN_ID}", *(f"/runs/{RUN_ID}/{name}" for name in ("containers", "vehicles", "routes")))
+RUN_PATHS = ("/runs", f"/runs/{RUN_ID}",
+             *(f"/runs/{RUN_ID}/{name}" for name in ("containers", "vehicles", "routes", "operations")))
 TOKEN = "fixture.header.signature"
 HEADERS = {"Authorization": f"Bearer {TOKEN}"}
 
@@ -27,7 +28,8 @@ def api(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     app = create_app()
     app.config.update(TESTING=True, DATABASE_URL=None)
-    rows = Mock(return_value=[{"run_id": RUN_ID, "container_id": "c", "vehicle_id": "v", "route_id": "r"}])
+    rows = Mock(return_value=[{"run_id": RUN_ID, "container_id": "c", "vehicle_id": "v", "route_id": "r",
+                               "operation_id": "o"}])
     monkeypatch.setattr(routes, "fetch_rows", rows)
     return app, rows
 
@@ -62,7 +64,7 @@ def test_missing_or_malformed_bearer_is_rejected_without_firebase(api, monkeypat
     app, rows = api
     verify = Mock()
     monkeypatch.setattr(auth, "verify_id_token", verify)
-    response = app.test_client().get("/api/v1/runs", headers={"Authorization": header})
+    response = app.test_client().get(f"/api/v1/runs/{RUN_ID}/operations", headers={"Authorization": header})
     assert response.status_code == 401
     assert response.headers["WWW-Authenticate"] == "Bearer"
     assert response.json["error"]["code"] == "unauthorized"

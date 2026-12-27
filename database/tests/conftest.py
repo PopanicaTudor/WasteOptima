@@ -25,7 +25,7 @@ def fresh():
 
 @pytest.fixture
 def migrated(fresh):
-    assert run_migrations().applied_now == 6
+    assert run_migrations().applied_now == 7
 
 
 @pytest.fixture

@@ -25,9 +25,9 @@ RUNTIME_READS = {
 
 
 def test_inventory_ownership_checksums_and_rerun(fresh):
-    assert (read_status().applied, read_status().pending) == (0, 6)
-    assert run_migrations().applied_now == 6
-    assert (read_status().applied, read_status().pending) == (6, 0)
+    assert (read_status().applied, read_status().pending) == (0, 7)
+    assert run_migrations().applied_now == 7
+    assert (read_status().applied, read_status().pending) == (7, 0)
     assert run_migrations().applied_now == 0
     with connect_fixture() as connection, connection.transaction():
         assert connection.execute("SELECT session_user, current_user").fetchone() == (
@@ -68,7 +68,7 @@ def test_runtime_permissions(migrated):
             assert connection.execute(f"SELECT count(*) FROM wasteoptima.{table}").fetchone() == (0,)
         for table in sorted(TABLES - RUNTIME_READS):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                connection.execute(f"SELECT count(*) FROM wasteoptima.{table}")
+                connection.execute(f"SELECT * FROM wasteoptima.{table}")
         for query in (
             "SET ROLE wasteoptima_owner", "CREATE TABLE wasteoptima.forbidden (id integer)",
             "CREATE SCHEMA forbidden", "CREATE TEMP TABLE forbidden (id integer)",
@@ -82,6 +82,11 @@ def test_runtime_permissions(migrated):
             "UPDATE wasteoptima.collection_request SET priority = 1 WHERE false",
             "INSERT INTO wasteoptima.route (activated_sim_at) SELECT now() WHERE false",
             "INSERT INTO wasteoptima.collection_platform (name) SELECT 'forbidden' WHERE false",
+            "SELECT incident_details, command_id FROM wasteoptima.collection_operation",
+            "SELECT confirmation_message_id FROM wasteoptima.collection_operation",
+            "UPDATE wasteoptima.collection_operation SET status = 'succeeded' WHERE false",
+            "INSERT INTO wasteoptima.collection_operation (operation_id) SELECT NULL WHERE false",
+            "DELETE FROM wasteoptima.collection_operation WHERE false",
             "TRUNCATE wasteoptima.gis_dataset_version",
         ):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -114,7 +119,7 @@ def test_local_history_mismatch(migrated, tmp_path, change, error):
         shutil.copyfile(first, tmp_path / "0001_duplicate.sql")
     with pytest.raises(MigrationError, match=error):
         run_migrations(migration_dir=tmp_path)
-    assert read_status().applied == 6
+    assert read_status().applied == 7
 
 
 @pytest.mark.parametrize(("ddl", "error"), [
@@ -174,8 +179,8 @@ def test_inheritance_outside_application_schema_is_allowed(migrated):
 def test_database_ahead_of_bundled_files(migrated):
     with connect_fixture("postgres") as connection:
         connection.execute(
-            "INSERT INTO wasteoptima.schema_migration (version, filename, checksum) VALUES (7, %s, %s)",
-            ("0007_fixture.sql", bytes(32)),
+            "INSERT INTO wasteoptima.schema_migration (version, filename, checksum) VALUES (8, %s, %s)",
+            ("0008_fixture.sql", bytes(32)),
         )
     with pytest.raises(MigrationError, match="ahead"):
         read_status()
@@ -185,8 +190,8 @@ def test_versioned_catalog_for_partial_history(fresh, tmp_path):
     shutil.copyfile(MIGRATIONS / "0001_gis_reference.sql", tmp_path / "0001_gis_reference.sql")
     assert run_migrations(migration_dir=tmp_path).applied_now == 1
     status = read_status()
-    assert (status.applied, status.pending) == (1, 5)
-    assert run_migrations().applied_now == 5
+    assert (status.applied, status.pending) == (1, 6)
+    assert run_migrations().applied_now == 6
     assert read_status().pending == 0
 
 
@@ -236,7 +241,7 @@ def test_concurrent_migration_waits_and_rechecks_fresh_state(fresh):
                     break
                 time.sleep(0.03)
             assert waiting == 2
-        assert sorted(job.result(timeout=20).applied_now for job in jobs) == [0, 6]
+        assert sorted(job.result(timeout=20).applied_now for job in jobs) == [0, 7]
     assert read_status().pending == 0
 
 

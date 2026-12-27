@@ -272,7 +272,9 @@ După restaurare aplică granturile de citire conform prefixului din registru.
 Pentru T09 refă cele cinci granturi de referință. Pentru un backup care
 include 0004, refă și cele cinci granturi operaționale de citire. Pentru
 un backup care include 0005, refă și granturile restrânse ale workerului
-definite în migrație. Apoi verifică
+definite în migrație. Pentru 0006 refă granturile de planificare, iar
+pentru 0007 refă granturile `SELECT` pe coloanele istoricului și ale
+punctelor de descărcare. Apoi verifică
 registrul, proprietarii, catalogul, drepturile runtime, numărul de rânduri
 și identitatea și amprentele GIS. Elimină resursele temporare după probă.
 Păstrează backupurile, manifestul și dovezile operaționale în afara Git.

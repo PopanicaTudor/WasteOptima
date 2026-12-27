@@ -1,20 +1,12 @@
 import PopupTemplate from '@arcgis/core/PopupTemplate.js';
-import {
-  FRACTION_LABELS, FractionFilter, RunMapData, formatFill, formatRunTime, matchingContainers,
-} from './gis-map.operations';
-import { RunVehicle, VEHICLE_STATUSES, vehicleLoadBasisPoints } from './gis-map.vehicles';
+import { formatRunTime, formatUnits } from '../../../core/simulation/simulation-display';
+import { FRACTION_LABELS, FractionFilter, RunVehicle, VEHICLE_STATUSES } from '../../../core/simulation/simulation.models';
+import { RunMapData, formatFill, matchingContainers } from './gis-map.operations';
+import { vehicleLoadBasisPoints } from './gis-map.vehicles';
 
 const unavailable = 'Indisponibil';
 const coordinates = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 6 });
 const meters = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 2 });
-const wholeUnits = new Intl.NumberFormat('ro-RO');
-
-function formatUnits(value: bigint | null, decimalPlaces: number, unit: string): string {
-  if (value === null) return unavailable;
-  const divisor = 10n ** BigInt(decimalPlaces);
-  const fraction = String(value % divisor).padStart(decimalPlaces, '0').replace(/0+$/, '');
-  return `${wholeUnits.format(value / divisor)}${fraction ? ',' + fraction : ''} ${unit}`;
-}
 
 function rows(content: HTMLElement, fields: [string, string][]): void {
   const list = document.createElement('dl');

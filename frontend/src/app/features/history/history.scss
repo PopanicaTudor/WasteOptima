@@ -1,0 +1,35 @@
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem;
+
+  label { display: grid; gap: 0.25rem; min-inline-size: 0; font-size: 0.875rem; font-weight: 600; }
+  select, button {
+    min-block-size: 2.4rem;
+    max-inline-size: 100%;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+  }
+  button:enabled { color: var(--accent); cursor: pointer; }
+}
+
+.history-message { padding: 0.75rem 1.15rem 1rem; }
+.table-scroll { overflow-x: auto; }
+
+table { width: 100%; border-collapse: collapse; text-align: start; font-size: 0.875rem; }
+th, td { padding: 0.7rem 0.85rem; border-block-start: 1px solid var(--border); text-align: start; }
+th { background: var(--canvas); }
+td { vertical-align: top; }
+td small { display: block; color: var(--muted); }
+td time { white-space: nowrap; }
+
+.operation-status { font-weight: 650; }
+.operation-status[data-status='succeeded'] { color: #26733c; }
+.operation-status[data-status='failed'] { color: #a22d36; }
+.operation-status[data-status='cancelled'] { color: var(--muted); }

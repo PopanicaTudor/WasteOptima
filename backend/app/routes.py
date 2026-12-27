@@ -113,4 +113,9 @@ def routes(run_id: str):
     return _run_data(run_id, read_queries.ROUTES, "route_id")
 
 
+@runs_api.get("/<run_id>/operations")
+def operations(run_id: str):
+    return _run_data(run_id, read_queries.OPERATIONS, "operation_id")
+
+
 api.register_blueprint(runs_api)

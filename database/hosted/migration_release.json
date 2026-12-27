@@ -22,5 +22,9 @@
   {
     "filename": "0006_route_planning.sql",
     "sha256": "6f72e320163a03d1ccb9472bb0f125ff505c6788ad6b9c761412f7eb9e081f2f"
+  },
+  {
+    "filename": "0007_collection_history_reads.sql",
+    "sha256": "74c346bbde5cd7c76e191ce3e6a53e28c1b1ed98a1fe521ec26f035ec00b41f7"
   }
 ]

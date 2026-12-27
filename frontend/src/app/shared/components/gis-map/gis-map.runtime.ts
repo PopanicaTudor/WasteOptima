@@ -15,9 +15,9 @@ import {
   createBoundaryLayer, createOperationalLayer, createPlatformLayer, createVehicleLayer,
   setOperationalFraction, vehicleFractionExpression,
 } from './gis-map.layers';
-import type { FractionFilter, RunMapData } from './gis-map.operations';
+import type { RunMapData } from './gis-map.operations';
 import type { CollectionPlatform } from './gis-map.platforms';
-import type { RunVehicle } from './gis-map.vehicles';
+import type { FractionFilter, RunVehicle } from '../../../core/simulation/simulation.models';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{level}/{col}/{row}.png';
 let sdkReady: Promise<unknown> | undefined;
