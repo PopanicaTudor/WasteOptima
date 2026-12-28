@@ -92,6 +92,19 @@ arcgis-map { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; 
   border-radius: 50%;
 }
 
+.map-legend.route-legend li span {
+  inline-size: 1.65rem;
+  block-size: 0.2rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--text);
+}
+.route-legend span[data-status='planned'] { background: repeating-linear-gradient(90deg, var(--text) 0 6px, transparent 6px 9px); }
+.route-legend span[data-status='completed'] { background: repeating-linear-gradient(90deg, var(--text) 0 2px, transparent 2px 5px); }
+.route-legend span[data-status='cancelled'] { background: repeating-linear-gradient(90deg, var(--text) 0 9px, transparent 9px 11px, var(--text) 11px 13px, transparent 13px 15px); }
+.route-legend span[data-status='superseded'] { background: repeating-linear-gradient(90deg, var(--text) 0 5px, transparent 5px 7px, var(--text) 7px 9px, transparent 9px 11px); }
+.route-legend span[data-status='failed'] { background: repeating-linear-gradient(90deg, var(--text) 0 3px, transparent 3px 4px, var(--text) 4px 5px, transparent 5px 6px, var(--text) 6px 7px, transparent 7px 9px); }
+
 .map-credit { text-align: end; }
 
 .map-credit a { color: var(--accent-strong); }

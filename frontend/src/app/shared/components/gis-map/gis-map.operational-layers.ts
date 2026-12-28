@@ -8,14 +8,17 @@ import type { RunMapData } from './gis-map.operations';
 
 type OpenPopup = Pick<Popup, 'visible' | 'features' | 'selectedFeatureIndex'>;
 
-function updatePopup(popup: OpenPopup, operations?: FeatureLayer, vehicles?: FeatureLayer): boolean {
+function updatePopup(popup: OpenPopup, operations?: FeatureLayer, vehicles?: FeatureLayer, fraction: FractionFilter = 'all'): boolean {
   const selected = popup.selectedFeatureIndex;
   const updated = popup.features.map((feature) => {
-    const key = feature.attributes?.vehicle_id ? 'vehicle_id' : 'run_platform_id';
+    const kind = feature.attributes?.graphic_kind;
+    if (kind !== 'operational_vehicle' && kind !== 'operational_platform') return feature;
+    const key = kind === 'operational_vehicle' ? 'vehicle_id' : 'run_platform_id';
     const id = feature.attributes?.[key];
     if (!id) return feature;
     const layer = key === 'vehicle_id' ? vehicles : operations;
-    const graphic = layer?.source.find((item) => item.attributes[key] === id)?.clone();
+    const graphic = layer?.source.find((item) => item.attributes[key] === id
+      && (kind === 'operational_platform' || fraction === 'all' || item.attributes.fraction_code === fraction))?.clone();
     if (graphic && layer) graphic.popupTemplate = layer.popupTemplate;
     return graphic;
   });
@@ -41,7 +44,8 @@ export function operationalLayers(map: ArcgisMapModel, closePopup: () => void, g
   };
   const clear = (dismissPopup = true) => {
     const layers = [operations?.layer, vehicles].filter((layer) => layer !== undefined);
-    if (dismissPopup && layers.length) closePopup();
+    const popup = getPopup?.();
+    if (dismissPopup && layers.length && popup?.visible && !updatePopup(popup)) closePopup();
     map.removeMany(layers);
     for (const layer of layers) layer.destroy();
     operations = vehicles = undefined;
@@ -76,7 +80,7 @@ export function operationalLayers(map: ArcgisMapModel, closePopup: () => void, g
         }
         // Keep the popup's feature list and selection current before discarding the old layers.
         const popup = getPopup?.();
-        clear(popup?.visible ? !updatePopup(popup, nextOperations, nextVehicles?.visible ? nextVehicles : undefined) : false);
+        clear(popup?.visible ? !updatePopup(popup, nextOperations, nextVehicles?.visible ? nextVehicles : undefined, fraction) : false);
         map.addMany(layers);
         operations = nextOperations && data ? { layer: nextOperations, data } : undefined;
         vehicles = nextVehicles;
@@ -88,16 +92,18 @@ export function operationalLayers(map: ArcgisMapModel, closePopup: () => void, g
     setFraction(next: FractionFilter) {
       if (fraction === next) return;
       fraction = next;
-      if (operations || vehicles) closePopup();
       if (operations) setOperationalFraction(operations.layer, operations.data, fraction);
       if (vehicles) vehicles.definitionExpression = vehicleFractionExpression(fraction);
+      const popup = getPopup?.();
+      if (popup?.visible && !updatePopup(popup, operations?.layer, vehicles?.visible ? vehicles : undefined, fraction)) closePopup();
     },
     setVehiclesVisible(visible: boolean) {
       if (vehiclesVisible === visible) return;
       vehiclesVisible = visible;
       if (vehicles) {
         vehicles.visible = visible;
-        if (!visible) closePopup();
+        const popup = getPopup?.();
+        if (!visible && popup?.visible && !updatePopup(popup, operations?.layer)) closePopup();
       }
     },
   };

@@ -50,7 +50,7 @@ VEHICLES = """
 
 ROUTES = """
     SELECT r.run_id, p.route_id, p.vehicle_id, p.fraction_code, p.replaces_route_id,
-           p.geometry, p.planned_distance_m, p.status, p.created_sim_at,
+           v.logical_key AS vehicle_logical_key, p.geometry, p.planned_distance_m, p.status, p.created_sim_at,
            p.activated_sim_at, p.closed_sim_at,
            COALESCE((
                SELECT jsonb_agg(jsonb_build_object(
@@ -58,16 +58,21 @@ ROUTES = """
                    'request_id', s.request_id, 'disposal_point_id', s.disposal_point_id,
                    'planned_sim_at', to_char(s.planned_sim_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
                    'container_id', c.container_id, 'run_platform_id', c.run_platform_id,
-                   'longitude', rp.longitude, 'latitude', rp.latitude, 'routing_node', rp.routing_node::text
+                   'platform_label', rp.label, 'platform_logical_key', rp.logical_key,
+                   'reference_platform_id', rp.reference_platform_id, 'disposal_point_name', d.name,
+                   'longitude', COALESCE(rp.longitude, d.longitude), 'latitude', COALESCE(rp.latitude, d.latitude),
+                   'routing_node', rp.routing_node::text
                ) ORDER BY s.stop_no)
                FROM wasteoptima.route_stop s
                LEFT JOIN wasteoptima.collection_request q ON q.run_id = s.run_id AND q.request_id = s.request_id
                LEFT JOIN wasteoptima.container c ON c.run_id = q.run_id AND c.container_id = q.container_id
                LEFT JOIN wasteoptima.run_platform rp ON rp.run_id = c.run_id AND rp.run_platform_id = c.run_platform_id
+               LEFT JOIN wasteoptima.disposal_point d ON d.run_id = s.run_id AND d.disposal_point_id = s.disposal_point_id
                WHERE s.run_id = p.run_id AND s.route_id = p.route_id
            ), '[]'::jsonb) AS stops
     FROM wasteoptima.simulation_run AS r
     LEFT JOIN wasteoptima.route AS p ON p.run_id = r.run_id
+    LEFT JOIN wasteoptima.vehicle AS v ON v.run_id = p.run_id AND v.vehicle_id = p.vehicle_id
     WHERE r.run_id = %s
     ORDER BY p.created_sim_at, p.route_id
 """

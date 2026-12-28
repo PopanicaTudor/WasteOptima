@@ -6,7 +6,7 @@ import type { ArcgisMap } from '@arcgis/map-components/components/arcgis-map';
 import { DashboardRunState } from '../../../core/simulation/dashboard-run.state';
 import { runLabel } from '../../../core/simulation/simulation-display';
 import {
-  FRACTION_LABELS, FRACTION_OPTIONS, FractionFilter, VEHICLE_STATUSES,
+  FRACTION_LABELS, FRACTION_OPTIONS, FractionFilter, hasStopLocation, ROUTE_STATUS_LABELS, RunRoute, VEHICLE_STATUSES,
 } from '../../../core/simulation/simulation.models';
 import { Icon } from '../icon/icon';
 import { loadMapCenter } from './gis-map.config';
@@ -55,6 +55,21 @@ export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtim
                    (change)="vehiclesVisible.set(vehicleToggle.checked)">
             Afișează vehiculele
           </label>
+          <label class="vehicle-toggle">
+            <input #routeToggle type="checkbox" [checked]="routesVisible()" (change)="routesVisible.set(routeToggle.checked)">
+            Afișează traseele
+          </label>
+          @if (routesVisible() && fractionRoutes().length > 1) {
+            <label>
+              Traseu
+              <select #routeSelect class="route-select" (change)="selectRoute(routeSelect.value)">
+                <option value="" [selected]="!selectedRouteId()">Toate traseele</option>
+                @for (route of fractionRoutes(); track route.route_id) {
+                  <option [value]="route.route_id" [selected]="selectedRouteId() === route.route_id">{{ routeLabel(route) }}</option>
+                }
+              </select>
+            </label>
+          }
         </div>
       }
       <div class="map-frame">
@@ -137,6 +152,36 @@ export const GIS_MAP_LOADER = new InjectionToken<typeof import('./gis-map.runtim
             </ul>
           </div>
         }
+        @if (selectedRunId()) {
+          <p role="status" class="map-layer-status operational-status route-status">
+            @if (routesState() === 'loading') {
+              Se încarcă traseele din REST…
+            } @else if (routesState() === 'error') {
+              Traseele nu s-au putut încărca din REST. Încearcă din nou cu Actualizează.
+            } @else if (routeLayerError()) {
+              Straturile de trasee nu s-au putut afișa.
+            } @else if (!routes().length) {
+              Simularea nu are trasee salvate.
+            } @else if (!filteredRoutes().length) {
+              Niciun traseu pentru filtrele selectate.
+            } @else {
+              Trasee în filtru: {{ filteredRoutes().length }} din {{ routes().length }} · Opriri pe hartă: {{ mappedStopCount() }} din {{ stopCount() }}
+              @if (mappedStopCount() < stopCount()) { · Opririle fără coordonate sunt omise. }
+              @if (!routesVisible()) { · Straturi ascunse. }
+              · Date REST
+            }
+          </p>
+          @if (routesVisible() && filteredRoutes().length && !routeLayerError()) {
+            <div class="map-legend route-legend" aria-label="Legendă pentru starea traseelor">
+              <strong>Starea traseelor</strong>
+              <ul>
+                @for (status of routeStatuses; track status[0]) {
+                  <li><span [attr.data-status]="status[0]"></span>{{ status[1] }}</li>
+                }
+              </ul>
+            </div>
+          }
+        }
       }
       @let count = platformState();
       @if (state() === 'ready') {
@@ -192,6 +237,28 @@ export class GisMap {
   ) ?? 0);
   protected readonly runVehicles = computed(() => this.dashboard?.data()?.vehicles ?? this.missingDataState());
   protected readonly vehiclesVisible = signal(true);
+  protected readonly routesVisible = signal(true);
+  protected readonly routes = computed(() => this.dashboard?.routes() ?? []);
+  protected readonly routesState = computed(() => this.dashboard?.routesState() ?? 'ready');
+  protected readonly routeStatuses = Object.entries(ROUTE_STATUS_LABELS);
+  private readonly routeSelection = signal<{ run: string; routeId: string } | null>(null);
+  protected readonly fractionRoutes = computed(() => {
+    const fraction = this.fraction();
+    return this.routes().filter((route) => fraction === 'all' || route.fraction_code === fraction);
+  });
+  protected readonly selectedRouteId = computed(() => {
+    const selected = this.routeSelection();
+    return selected && selected.run === this.selectedRunId() && this.fractionRoutes().some((route) => route.route_id === selected.routeId)
+      ? selected.routeId : '';
+  });
+  protected readonly filteredRoutes = computed(() => {
+    const id = this.selectedRouteId();
+    return id ? this.fractionRoutes().filter((route) => route.route_id === id) : this.fractionRoutes();
+  });
+  private readonly filteredStops = computed(() => this.filteredRoutes().flatMap((route) => route.stops));
+  protected readonly stopCount = computed(() => this.filteredStops().length);
+  protected readonly mappedStopCount = computed(() => this.filteredStops().filter(hasStopLocation).length);
+  protected readonly routeLayerError = signal(false);
   protected readonly vehicleStatuses = Object.values(VEHICLE_STATUSES);
   protected readonly filteredVehicleCount = computed(() => {
     const vehicles = this.runVehicles();
@@ -225,11 +292,35 @@ export class GisMap {
     effect(() => {
       if (this.operational()) this.layers()?.setVehiclesVisible(this.vehiclesVisible());
     });
+    effect((onCleanup) => {
+      const layers = this.layers();
+      if (!this.operational() || !layers) return;
+      const request = new AbortController();
+      onCleanup(() => request.abort());
+      const signal = AbortSignal.any([controller.signal, request.signal, AbortSignal.timeout(10_000)]);
+      this.routeLayerError.set(false);
+      void layers.showRoutes(this.routes(), signal).catch(() => {
+        if (!request.signal.aborted) this.routeLayerError.set(true);
+      });
+    });
+    effect(() => {
+      if (this.operational()) this.layers()?.setRouteFilter({
+        fraction: this.fraction(), routeId: this.selectedRouteId(), visible: this.routesVisible(),
+      });
+    });
   }
 
   protected selectFraction(value: string): void {
     const fraction = FRACTION_OPTIONS.find((option) => option === value);
     if (fraction) this.fraction.set(fraction);
+  }
+
+  protected selectRoute(routeId: string): void {
+    this.routeSelection.set({ run: this.selectedRunId(), routeId });
+  }
+
+  protected routeLabel(route: RunRoute): string {
+    return `${route.vehicle_logical_key || route.vehicle_id.slice(0, 8)} · ${ROUTE_STATUS_LABELS[route.status]} · ${route.route_id.slice(0, 8)}`;
   }
 
   private missingDataState(): 'loading' | 'error' {

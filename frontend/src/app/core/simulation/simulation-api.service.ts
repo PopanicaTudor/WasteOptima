@@ -1,7 +1,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { FirebaseService } from '../firebase/firebase.service';
 import {
-  CollectionOperation, FRACTION_LABELS, OPERATION_STATUS_LABELS, RouteStop, RunContainerRow,
+  CollectionOperation, FRACTION_LABELS, OPERATION_STATUS_LABELS, ROUTE_STATUS_LABELS, ROUTE_STOP_STATUS_LABELS, RouteStop, RunContainerRow,
   RunRoute, RunVehicle, SimulationRun, SimulationRunDetail, VEHICLE_STATUSES,
 } from './simulation.models';
 
@@ -49,10 +49,13 @@ function isVehicle(row: unknown): row is RunVehicle {
 }
 
 function isStop(row: unknown): row is RouteStop {
-  return isRow(row) && isInteger(row['stop_no']) && isFraction(row['fraction_code']) && isText(row['status'])
+  return isRow(row) && isInteger(row['stop_no']) && isFraction(row['fraction_code'])
+    && isText(row['status']) && Object.hasOwn(ROUTE_STOP_STATUS_LABELS, row['status'])
     && nullable(row['request_id'], isId) && nullable(row['disposal_point_id'], isId) && nullable(row['planned_sim_at'], isUtc)
     && nullable(row['container_id'], isId) && nullable(row['run_platform_id'], isId) && nullable(row['routing_node'], isDecimal)
-    && nullable(row['longitude'], isLongitude) && nullable(row['latitude'], isLatitude);
+    && nullable(row['longitude'], isLongitude) && nullable(row['latitude'], isLatitude)
+    && nullable(row['platform_label'] ?? null, isText) && nullable(row['platform_logical_key'] ?? null, isText)
+    && nullable(row['disposal_point_name'] ?? null, isText) && nullable(row['reference_platform_id'] ?? null, isInteger);
 }
 
 function isRoute(row: unknown): row is RunRoute {
@@ -60,8 +63,12 @@ function isRoute(row: unknown): row is RunRoute {
   const geometry = row['geometry'];
   return isId(row['run_id']) && isId(row['route_id']) && isId(row['vehicle_id']) && isFraction(row['fraction_code'])
     && nullable(row['replaces_route_id'], isId) && inRange(row['planned_distance_m'], 0, Number.MAX_VALUE)
-    && isText(row['status']) && isUtc(row['created_sim_at']) && nullable(row['activated_sim_at'], isUtc)
-    && nullable(row['closed_sim_at'], isUtc) && Array.isArray(row['stops']) && row['stops'].every(isStop)
+    && nullable(row['vehicle_logical_key'] ?? null, isText)
+    && isText(row['status']) && Object.hasOwn(ROUTE_STATUS_LABELS, row['status'])
+    && isUtc(row['created_sim_at']) && nullable(row['activated_sim_at'], isUtc) && nullable(row['closed_sim_at'], isUtc)
+    && Array.isArray(row['stops']) && row['stops'].every(isStop)
+    && row['stops'].every((stop: RouteStop, index: number, stops: RouteStop[]) =>
+      stop.fraction_code === row['fraction_code'] && (index === 0 || stops[index - 1].stop_no < stop.stop_no))
     && isRow(geometry) && geometry['type'] === 'LineString' && Array.isArray(geometry['coordinates'])
     && geometry['coordinates'].length >= 2 && geometry['coordinates'].every((point) =>
       Array.isArray(point) && point.length === 2 && isLongitude(point[0]) && isLatitude(point[1]));
