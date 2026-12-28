@@ -705,3 +705,86 @@ apasă **Actualizează**. În fila **Network** verifică răspunsul la
 `/api/v1/runs/<run_id>/operations`, fără a copia tokenul. O rulare cu doar
 telemetrie sau trasee planificate afișează mesajul de istoric gol.
 Verifică separat că un administrator este redirecționat din `/history`.
+
+## Dashboard în timp real (T21)
+
+Pagina **Dashboard operațional** rămâne disponibilă operatorului. Lista de
+simulări vine din REST și **Actualizează** permite descoperirea rulărilor noi.
+Pentru simularea selectată, Dashboard citește prin Firebase SDK numai nodul
+`/runs/<run_id>`. Versiunea, metadatele, containerele, vehiculele, alertele
+active și indicatorii provin din aceeași proiecție T18. Harta păstrează
+poziția, zoomul, fracția selectată și vizibilitatea vehiculelor.
+
+- **Date în timp real (RTDB)** indică o proiecție validă și conexiune activă.
+- **Date REST** indică date citite din PostgreSQL când proiecția nu este încă
+  disponibilă. Citirea containerelor și a vehiculelor este verificată între
+  două citiri ale aceleiași versiuni. Alertele și numărul containerelor pline
+  sunt disponibile din proiecția T18.
+- **Ultimele date disponibile · neactualizate** păstrează ultima stare validă
+  în timpul unei întreruperi. Starea conexiunii RTDB și ultimul timp simulat
+  se afișează separat. Timpul simulat indică și progresul publisherului
+  atunci când conexiunea browserului rămâne activă.
+
+O rulare prezentă în RTDB, cu colecții omise, poate avea zero entități.
+Un nod de rulare absent pornește citirea REST. Alertele dispar când sunt
+rezolvate în proiecția acceptată. Indicatorul **Operațiuni de colectare**
+este indisponibil pe Dashboard. Încercările finalizate sunt în **Istoric**.
+
+### Pornire și demonstrație
+
+Folosește configurația Firebase T17, regulile RTDB și contul de publisher
+T18 deja aprobate pentru mediul de demonstrație. Pentru o verificare numai
+în citire, selectează o rulare existentă și sari peste pornirea simulatorului.
+
+Din rădăcina proiectului pornește serviciile și pregătește mediul workerelor.
+
+```powershell
+& .\scripts\start-wasteoptima.ps1 -Build
+python -m venv .\tmp\messaging-venv
+& .\tmp\messaging-venv\Scripts\python.exe -m pip install -r requirements-messaging.txt -r backend/requirements.txt
+```
+
+Rulează următoarele două comenzi în terminale separate, din rădăcina proiectului.
+
+```powershell
+& .\tmp\messaging-venv\Scripts\python.exe -m backend.telemetry
+& .\tmp\messaging-venv\Scripts\python.exe -m backend.firebase_sync
+```
+
+Pornește Angular dintr-un alt terminal.
+
+```powershell
+cd frontend
+npm ci
+npm run prepare:gis
+npm start
+```
+
+Într-un mediu de demonstrație autorizat, pornește simulatorul după ce
+workerul AMQP a început consumul. Din rădăcina proiectului rulează:
+
+```powershell
+& .\tmp\messaging-venv\Scripts\python.exe -m simulator --platforms 10 --vehicles 5 --seed 42 --interval-seconds 5 --duration-seconds 180 --capacity-ml RESIDUAL=20000 --rate-ml-per-second RESIDUAL=3000
+```
+
+1. Intră la [Dashboard](http://127.0.0.1:4200/dashboard) ca operator. Apasă
+   **Actualizează** și alege simularea nouă. Verifică 40 de containere,
+   cinci vehicule, ora simulată și lista de alerte, care se actualizează
+   automat. Compară un popup de platformă cu fracția aleasă și verifică
+   că ascunderea vehiculelor se păstrează la următoarea actualizare.
+2. În DevTools → **Network**, alege **Offline** și așteaptă indicatorul
+   **RTDB deconectat**. Ultimele date rămân vizibile și sunt marcate
+   **neactualizate**. Revino la **Online** și așteaptă reconectarea.
+   Dacă simulatorul rulează în continuare, timpul simulat ar trebui să
+   avanseze fără butonul **Actualizează**. Poți verifica reconectarea și
+   pe o rulare finalizată, cu aceeași versiune.
+3. Schimbă rularea, dacă există una anterioară, și verifică datele ei.
+   Deconectează-te pentru a verifica închiderea dashboardului. Pagina
+   **Istoric** rămâne disponibilă separat pentru operatori și analiști.
+
+Pentru regresii locale, rulează `npm test -- --watch=false` din `frontend`
+și, din rădăcină, comanda de mai jos pentru PostgreSQL temporar și backend.
+
+```powershell
+& .\database\test-postgres.ps1 -Action test -PostgresImage postgres:17.12 -PytestArguments @('backend/tests')
+```

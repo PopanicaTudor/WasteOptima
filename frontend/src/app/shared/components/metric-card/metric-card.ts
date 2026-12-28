@@ -10,8 +10,12 @@ import { Icon, IconName } from '../icon/icon';
       <div class="icon"><app-icon [name]="icon()" /></div>
       <h3>{{ label() }}</h3>
       <p>
-        <span aria-hidden="true">—</span>
-        <span class="visually-hidden">Date indisponibile</span>
+        @if (value() === null) {
+          <span aria-hidden="true">—</span>
+          <span class="visually-hidden">Date indisponibile</span>
+        } @else {
+          {{ value() }}
+        }
       </p>
     </article>
   `,
@@ -37,4 +41,5 @@ import { Icon, IconName } from '../icon/icon';
 export class MetricCard {
   readonly label = input.required<string>();
   readonly icon = input.required<IconName>();
+  readonly value = input<number | null>(null);
 }

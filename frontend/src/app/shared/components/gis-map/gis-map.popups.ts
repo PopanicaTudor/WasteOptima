@@ -43,7 +43,7 @@ export function referencePopup(): PopupTemplate {
 export function operationalPopup(data: RunMapData, fraction: FractionFilter): PopupTemplate {
   return new PopupTemplate({
     title: 'Platformă activă',
-    outFields: ['object_id'],
+    outFields: ['object_id', 'run_platform_id'],
     content: ({ graphic }) => {
       const content = document.createElement('div');
       const platform = data.platforms[graphic.attributes.object_id - 1];
