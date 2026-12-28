@@ -8,7 +8,7 @@ const unavailable = 'Indisponibil';
 const coordinates = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 6 });
 const meters = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 2 });
 
-function rows(content: HTMLElement, fields: [string, string][]): void {
+export function popupRows(content: HTMLElement, fields: [string, string][]): void {
   const list = document.createElement('dl');
   for (const [label, value] of fields) {
     const term = document.createElement('dt');
@@ -27,7 +27,7 @@ export function referencePopup(): PopupTemplate {
     content: ({ graphic }) => {
       const { name, source_platform_id, latitude, longitude, road_distance_m, routing_node } = graphic.attributes;
       const content = document.createElement('div');
-      rows(content, [
+      popupRows(content, [
         ['Denumire', name],
         ['ID de referință', String(source_platform_id)],
         ['Latitudine', coordinates.format(latitude)],
@@ -43,7 +43,7 @@ export function referencePopup(): PopupTemplate {
 export function operationalPopup(data: RunMapData, fraction: FractionFilter): PopupTemplate {
   return new PopupTemplate({
     title: 'Platformă activă',
-    outFields: ['object_id', 'run_platform_id'],
+    outFields: ['object_id', 'graphic_kind', 'run_platform_id'],
     content: ({ graphic }) => {
       const content = document.createElement('div');
       const platform = data.platforms[graphic.attributes.object_id - 1];
@@ -70,7 +70,7 @@ export function operationalPopup(data: RunMapData, fraction: FractionFilter): Po
         const { fillBasisPoints: fill, status } = container;
         const statusLabel = status === 'available' ? 'Disponibil' : status === 'out_of_service' ? 'Scos din funcțiune' : unavailable;
         const thresholdStatus = fill === null ? unavailable : fill >= data.threshold ? 'Atins' : 'Neatins';
-        rows(section, [
+        popupRows(section, [
           ['Volum curent', formatUnits(container.volumeMl, 3, 'L')],
           ['Capacitate', formatUnits(container.capacityMl, 3, 'L')],
           ['Grad de umplere', fill === null ? unavailable : formatFill(fill)],
@@ -93,7 +93,7 @@ export function vehiclePopup(): PopupTemplate {
       const vehicle = graphic.attributes as RunVehicle;
       const load = vehicleLoadBasisPoints(vehicle);
       const content = document.createElement('div');
-      rows(content, [
+      popupRows(content, [
         ['Cheie vehicul', vehicle.logical_key],
         ['ID vehicul', vehicle.vehicle_id],
         ['Fracție', FRACTION_LABELS[vehicle.fraction_code]],

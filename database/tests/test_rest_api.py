@@ -138,6 +138,43 @@ def test_run_child_collections_are_isolated(client, api_data, resource, key):
             assert item["created_sim_at"] == "2026-01-01T00:00:00Z"
 
 
+def test_routes_include_same_run_disposal_coordinates_and_preserve_order(client, api_data):
+    _, first, second, empty, shared = api_data
+    disposal_id = uuid4()
+    with connect_fixture() as connection, connection.transaction():
+        connection.execute("SET LOCAL ROLE wasteoptima_owner")
+        for run, name, longitude in ((first, "Transfer", 26.1), (second, "Storage", 26.3)):
+            run_id = run["run_id"]
+            insert(connection, "disposal_point", run_id=run_id, disposal_point_id=disposal_id,
+                   name=name, logical_key="disposal-1", longitude=longitude, latitude=44.5, routing_node=1)
+            insert(connection, "route_stop", run_id=run_id, route_id=shared["route_id"], stop_no=3,
+                   fraction_code="PLASTIC_METAL", disposal_point_id=disposal_id, planned_sim_at=ORIGIN)
+        request_id = uuid4()
+        insert(connection, "collection_request", run_id=first["run_id"], request_id=request_id,
+               container_id=shared["container_id"], fraction_code="PLASTIC_METAL", request_type="scheduled",
+               priority=0, created_sim_at=ORIGIN, updated_sim_at=ORIGIN)
+        insert(connection, "route_stop", run_id=first["run_id"], route_id=shared["route_id"], stop_no=1,
+               fraction_code="PLASTIC_METAL", request_id=request_id)
+
+    (route,) = get_data(client, f"/runs/{first['run_id']}/routes")
+    assert route["geometry"] == GEOMETRY
+    assert route["vehicle_logical_key"] == "vehicle-1"
+    pickup, disposal = route["stops"]
+    assert [pickup["stop_no"], disposal["stop_no"]] == [1, 3]
+    assert pickup["platform_logical_key"] == "test-site" and pickup["reference_platform_id"] == 1
+    assert pickup["container_id"] == str(shared["container_id"]) and pickup["disposal_point_name"] is None
+    assert disposal == {
+        "stop_no": 3, "status": "planned", "fraction_code": "PLASTIC_METAL", "request_id": None,
+        "disposal_point_id": str(disposal_id), "disposal_point_name": "Transfer", "container_id": None,
+        "run_platform_id": None, "platform_label": None, "platform_logical_key": None, "reference_platform_id": None,
+        "longitude": 26.1, "latitude": 44.5, "routing_node": None, "planned_sim_at": "2026-01-01T00:00:00.000000Z",
+    }
+    (other,) = get_data(client, f"/runs/{second['run_id']}/routes")
+    assert other["stops"][0]["disposal_point_name"] == "Storage"
+    assert other["stops"][0]["longitude"] == 26.3
+    assert get_data(client, f"/runs/{empty['run_id']}/routes") == []
+
+
 def test_operation_history_reads_terminal_attempts_in_order(client, api_data):
     _, first, second, empty, shared = api_data
     run_id = first["run_id"]

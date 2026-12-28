@@ -93,6 +93,7 @@ export function createOperationalLayer(data: RunMapData, fraction: FractionFilte
     }),
     attributes: {
       object_id: index + 1,
+      graphic_kind: 'operational_platform',
       run_platform_id: platform.id,
       reference_platform_id: platform.referenceId,
       platform_label: platform.label,
@@ -109,6 +110,7 @@ export function createOperationalLayer(data: RunMapData, fraction: FractionFilte
     spatialReference: SpatialReference.WGS84,
     fields: [
       { name: 'object_id', type: 'oid' },
+      { name: 'graphic_kind', type: 'string' },
       { name: 'run_platform_id', type: 'string' },
       { name: 'reference_platform_id', type: 'integer' },
       { name: 'platform_label', type: 'string' },
@@ -130,7 +132,7 @@ export function createVehicleLayer(vehicles: RunVehicle[], fraction: FractionFil
     geometry: new Point({
       longitude: vehicle.longitude, latitude: vehicle.latitude, spatialReference: SpatialReference.WGS84,
     }),
-    attributes: { ...vehicle, object_id: index + 1 },
+    attributes: { ...vehicle, object_id: index + 1, graphic_kind: 'operational_vehicle' },
   }));
   return new FeatureLayer({
     title: 'Vehicule de colectare',
@@ -141,6 +143,7 @@ export function createVehicleLayer(vehicles: RunVehicle[], fraction: FractionFil
     definitionExpression: vehicleFractionExpression(fraction),
     fields: [
       { name: 'object_id', type: 'oid' },
+      { name: 'graphic_kind', type: 'string' },
       { name: 'run_id', type: 'string' },
       { name: 'vehicle_id', type: 'string' },
       { name: 'logical_key', type: 'string' },

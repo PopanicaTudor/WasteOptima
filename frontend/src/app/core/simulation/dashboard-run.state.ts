@@ -2,7 +2,7 @@ import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } f
 import { projectionSignature, RealtimeProjection } from './realtime-projection';
 import { ProjectionEvent, RealtimeSimulation } from './realtime-simulation.service';
 import { SimulationApi } from './simulation-api.service';
-import { RunContainerRow, RunVehicle, SimulationRun, SimulationRunDetail } from './simulation.models';
+import { RunContainerRow, RunRoute, RunVehicle, SimulationRun, SimulationRunDetail } from './simulation.models';
 
 type RestData = { run: SimulationRunDetail; containers: RunContainerRow[] | null; vehicles: RunVehicle[] | null };
 type DisplayData = (RestData & { source: 'rest' }) | (RealtimeProjection & { source: 'live' });
@@ -21,6 +21,7 @@ export class DashboardRunState {
   private selected?: AbortController;
   private listRequest?: AbortController;
   private restRequest?: AbortController;
+  private routeRequest?: AbortController;
   private listener?: AbortController;
   private readonly retained = new Map<string, { data: DisplayData; signature?: string }>();
   private readonly bundle = signal<DisplayData | null>(null);
@@ -30,6 +31,8 @@ export class DashboardRunState {
   private readonly selectedId = signal('');
   private readonly listState = signal<LoadingState>('loading');
   private readonly fallbackState = signal<LoadingState>('loading');
+  private readonly routeData = signal<RunRoute[]>([]);
+  private readonly routeStatus = signal<LoadingState>('ready');
 
   readonly connection = this.realtime.connection;
   readonly runs = computed(() => {
@@ -41,6 +44,11 @@ export class DashboardRunState {
     return this.authorization() === this.session ? id : '';
   });
   readonly runsState = this.listState.asReadonly();
+  readonly routes = computed(() => {
+    const routes = this.routeData();
+    return this.authorization() === this.session ? routes : [];
+  });
+  readonly routesState = this.routeStatus.asReadonly();
   readonly data = computed(() => {
     const data = this.bundle();
     return this.authorization() === this.session ? data : null;
@@ -66,6 +74,8 @@ export class DashboardRunState {
       this.bundle.set(null);
       this.runsValue.set([]);
       this.selectedId.set('');
+      this.routeData.set([]);
+      this.routeStatus.set('ready');
       this.listState.set(session ? 'loading' : 'ready');
       if (session) untracked(() => void this.refresh());
     });
@@ -78,6 +88,7 @@ export class DashboardRunState {
     const request = this.listRequest = new AbortController();
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
     this.listState.set('loading');
+    if (this.selected) this.loadRoutes(this.selectedId(), this.selected.signal);
     try {
       const runs = await this.api.runs(signal);
       signal.throwIfAborted();
@@ -104,6 +115,8 @@ export class DashboardRunState {
   private openRun(runId: string): void {
     this.cancelSelection();
     this.selectedId.set(runId);
+    this.routeData.set([]);
+    this.routeStatus.set(runId ? 'loading' : 'ready');
     this.liveState.set('waiting');
     this.fallbackState.set('loading');
     this.bundle.set(this.retained.get(runId)?.data ?? null);
@@ -111,6 +124,23 @@ export class DashboardRunState {
     const controller = this.selected = new AbortController();
     this.listen(runId, controller.signal);
     this.loadFallback(runId, controller.signal);
+    this.loadRoutes(runId, controller.signal);
+  }
+
+  private loadRoutes(runId: string, selection: AbortSignal): void {
+    this.routeRequest?.abort();
+    const request = this.routeRequest = new AbortController();
+    const signal = AbortSignal.any([selection, request.signal, AbortSignal.timeout(10_000)]);
+    this.routeData.set([]);
+    this.routeStatus.set('loading');
+    void this.api.routes(runId, signal).then((routes) => {
+      signal.throwIfAborted();
+      if (!this.current(selection)) return;
+      this.routeData.set(routes);
+      this.routeStatus.set('ready');
+    }).catch(() => {
+      if (this.current(selection) && !request.signal.aborted) this.routeStatus.set('error');
+    });
   }
 
   private listen(runId: string, selection: AbortSignal): void {
@@ -204,7 +234,8 @@ export class DashboardRunState {
     this.selected?.abort();
     this.listener?.abort();
     this.restRequest?.abort();
-    this.selected = this.listener = this.restRequest = undefined;
+    this.routeRequest?.abort();
+    this.selected = this.listener = this.restRequest = this.routeRequest = undefined;
   }
 
   private cancelSession(): void {

@@ -59,7 +59,7 @@ Telemetria și operațiunile de colectare sunt simulate software.
 
 ## Stadiul proiectului
 
-T09 a livrat schema PostgreSQL, migrațiile, importul GIS verificabil și integrarea Flask cu rolul restricționat. Publicarea găzduită, reimportul idempotent și restaurarea backupului real au fost validate. T10 expune datele prin REST, T11 simulează telemetria, iar T12 adaugă persistența AMQP verificată local. Comenzile de colectare și rutarea rămân sarcini ulterioare.
+T09 a livrat schema PostgreSQL, migrațiile, importul GIS verificabil și integrarea Flask cu rolul restricționat. Publicarea găzduită, reimportul idempotent și restaurarea backupului real au fost validate. T10 expune datele prin REST, T11 simulează telemetria, iar T12 adaugă persistența AMQP verificată local. T19 calculează și salvează traseele, iar T22 le afișează pe hartă. Executarea colectării rămâne o sarcină ulterioară.
 
 ## Pornirea backendului și a serviciului RabbitMQ
 
@@ -788,3 +788,52 @@ Pentru regresii locale, rulează `npm test -- --watch=false` din `frontend`
 ```powershell
 & .\database\test-postgres.ps1 -Action test -PostgresImage postgres:17.12 -PytestArguments @('backend/tests')
 ```
+
+## Trasee și opriri pe hartă (T22)
+
+În **Dashboard operațional**, traseele provin din răspunsul REST autorizat
+`GET /api/v1/runs/<run_id>/routes`. Se citesc la selectarea simulării și la
+**Actualizează**. Telemetria RTDB actualizează separat containerele și
+vehiculele. Liniile folosesc coordonatele WGS84 salvate de T19, iar numărul
+fiecărei opriri este `stop_no` din PostgreSQL. Culoarea identifică vehiculul
+în cadrul hărții, iar stilul liniei arată starea traseului. Punctele de
+descărcare au marcaje în romb. Opririle fără coordonate rămân în totalul
+traseului, dar sunt omise de pe hartă.
+
+### Verificare cu o rulare T19 salvată
+
+Folosește o bază configurată cu migrația T20 și o rulare care conține deja
+trasee persistate. Extinderea răspunsului folosește granturile existente.
+Pentru o demonstrație în citire, nu trebuie să pornești simulatorul sau să
+reaplici planificatorul.
+
+```powershell
+& .\scripts\start-wasteoptima.ps1 -Build
+```
+
+Într-un al doilea terminal, din rădăcina proiectului:
+
+```powershell
+cd frontend
+npm ci
+npm run prepare:gis
+npm start
+```
+
+1. Intră ca operator în [Dashboard](http://127.0.0.1:4200/dashboard), apasă
+   **Actualizează** și alege rularea T19. Lasă **Afișează traseele** bifat.
+   Verifică numărul traseelor, numărul opririlor și legenda. Un traseu
+   T19 proaspăt planificat apare cu linie întreruptă și starea **Planificat**.
+2. Deschide popupurile liniei și opririlor. Verifică vehiculul, fracția,
+   distanța și timpii simulați ai traseului. Compară numerele opririlor cu
+   `stops` din răspunsul REST, în fila **Network**. Dacă rularea conține o
+   oprire la descărcare, popupul indică punctul de descărcare. La opriri
+   suprapuse, selectează un singur traseu pentru a vedea numerele acestuia.
+3. Schimbă **Fracție** și, când sunt mai multe trasee, folosește selectorul
+   **Traseu**. Debifează **Afișează traseele** și verifică dispariția liniilor
+   și a opririlor, cu harta și celelalte straturi în continuare disponibile.
+   Bifează din nou și schimbă rularea pentru a verifica înlocuirea datelor.
+4. Dacă telemetria încă rulează, lasă deschis popupul unei opriri și
+   urmărește câteva actualizări T21. Traseele și popupul rămân pe hartă.
+   Fila **Network** arată o citire nouă a traseelor după **Actualizează**
+   sau la schimbarea simulării, fără citiri suplimentare la telemetrie.

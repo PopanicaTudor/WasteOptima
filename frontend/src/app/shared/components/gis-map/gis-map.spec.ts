@@ -38,8 +38,8 @@ describe('GIS map configuration', () => {
 describe('GisMap', () => {
   const initialize = vi.fn();
   const layers = {
-    addBoundary: vi.fn(), addPlatforms: vi.fn(), showRun: vi.fn(),
-    setFraction: vi.fn(), setVehiclesVisible: vi.fn(),
+    addBoundary: vi.fn(), addPlatforms: vi.fn(), showRun: vi.fn(), showRoutes: vi.fn(),
+    setFraction: vi.fn(), setVehiclesVisible: vi.fn(), setRouteFilter: vi.fn(),
   };
   const fetchReference = vi.fn();
   const fetchSimulation = vi.fn();
@@ -49,6 +49,7 @@ describe('GisMap', () => {
     layers.addBoundary.mockReset().mockResolvedValue(undefined);
     layers.addPlatforms.mockReset().mockResolvedValue(undefined);
     layers.showRun.mockReset().mockResolvedValue(undefined);
+    layers.showRoutes.mockReset().mockResolvedValue(undefined);
     layers.setFraction.mockReset();
     layers.setVehiclesVisible.mockReset();
     fetchSimulation.mockReset().mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
@@ -59,6 +60,7 @@ describe('GisMap', () => {
     vi.stubGlobal('fetch', (url: string | URL, options: RequestInit) => {
       if (url === '/api/v1/gis/platforms') return fetchReference(url, options);
       if (typeof url === 'string' && url.endsWith('/vehicles')) return fetchVehicles(url, options);
+      if (typeof url === 'string' && url.endsWith('/routes')) return Promise.resolve(Response.json({ data: [] }));
       if (typeof url === 'string' && url.startsWith('/api/v1/runs')) return fetchSimulation(url, options);
       return Promise.resolve(new Response(null, { status: 404 }));
     });

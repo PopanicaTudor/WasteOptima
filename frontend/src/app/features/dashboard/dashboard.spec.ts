@@ -7,6 +7,8 @@ import { largeVersion, otherRunId, runId, vehicleId, wireProjection } from '../.
 import { parseProjection } from '../../core/simulation/realtime-projection';
 import { ProjectionEvent, RealtimeSimulation } from '../../core/simulation/realtime-simulation.service';
 import { SimulationApi } from '../../core/simulation/simulation-api.service';
+import { sampleRoute } from '../../shared/components/gis-map/gis-map.routes.spec-data';
+import type { RunRoute } from '../../core/simulation/simulation.models';
 import { GIS_MAP_LOADER } from '../../shared/components/gis-map/gis-map';
 import { Dashboard } from './dashboard';
 
@@ -15,10 +17,10 @@ describe('Live dashboard', () => {
   const project = (version = largeVersion, fill = 10_000, id = runId) => parseProjection(wireProjection(version, fill, id), id)!;
   const authorization = signal<Authorization>(null);
   const connection = signal<FirebaseConnectionState>('connected');
-  const api = { authorization, runs: vi.fn(), run: vi.fn(), containers: vi.fn(), vehicles: vi.fn() };
+  const api = { authorization, runs: vi.fn(), run: vi.fn(), containers: vi.fn(), vehicles: vi.fn(), routes: vi.fn() };
   const listeners: { id: string; abort: AbortSignal; receive: (event: ProjectionEvent) => void }[] = [];
-  const layer = { addBoundary: vi.fn(), addPlatforms: vi.fn(), showRun: vi.fn(),
-    setFraction: vi.fn(), setVehiclesVisible: vi.fn() };
+  const layer = { addBoundary: vi.fn(), addPlatforms: vi.fn(), showRun: vi.fn(), showRoutes: vi.fn(),
+    setFraction: vi.fn(), setVehiclesVisible: vi.fn(), setRouteFilter: vi.fn() };
   const initialize = vi.fn();
   const tokenSession = (role: 'operator' | 'analyst' = 'operator', uid = 'operator'): Authorization =>
     ({ role, status: 'authenticated', user: { uid } as User });
@@ -31,7 +33,10 @@ describe('Live dashboard', () => {
     api.run.mockReset().mockImplementation((id) => Promise.resolve(project('1', 1000, id).run));
     api.containers.mockReset().mockImplementation((id) => Promise.resolve(project('1', 1000, id).containers));
     api.vehicles.mockReset().mockImplementation((id) => Promise.resolve(project('1', 1000, id).vehicles));
+    api.routes.mockReset().mockResolvedValue([]);
     layer.showRun.mockReset().mockResolvedValue(undefined);
+    layer.showRoutes.mockReset().mockResolvedValue(undefined);
+    layer.setRouteFilter.mockClear();
     layer.addPlatforms.mockReset().mockResolvedValue(undefined);
     layer.addBoundary.mockReset().mockResolvedValue(undefined);
     layer.setFraction.mockClear();
@@ -166,5 +171,75 @@ describe('Live dashboard', () => {
     expect(state.data()?.run.state_version).toBe('4');
     show('4', 4000, 2);
     expect(state.state()).toBe('live');
+  });
+
+  it('uses REST route data independently of live telemetry and applies fraction, route and visibility controls', async () => {
+    const first = sampleRoute(runId);
+    const other = { ...sampleRoute(runId, 'route-2'), fraction_code: 'BIODEGRADABLE', stops: [] } as const;
+    api.routes.mockResolvedValue([first, other]);
+    const fixture = TestBed.createComponent(Dashboard);
+    const page: HTMLElement = fixture.nativeElement;
+    const status = () => page.querySelector('.route-status')?.textContent;
+    await vi.waitFor(() => expect(status()).toContain('Trasee în filtru: 2 din 2'));
+    expect(status()).toContain('Opriri pe hartă: 2 din 3');
+    expect(status()).toContain('Date REST');
+    expect(page.querySelector('.route-legend')?.textContent).toContain('Înlocuit');
+    const count = layer.showRoutes.mock.calls.length;
+    show();
+    show('9007199254740994', 1000);
+    await fixture.whenStable();
+    expect(api.routes).toHaveBeenCalledOnce();
+    expect(layer.showRoutes).toHaveBeenCalledTimes(count);
+
+    const routeSelect = page.querySelector<HTMLSelectElement>('.route-select')!;
+    routeSelect.value = first.route_id;
+    routeSelect.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(status()).toContain('Trasee în filtru: 1 din 2'));
+    expect(layer.setRouteFilter.mock.lastCall?.[0]).toMatchObject({ routeId: first.route_id, visible: true });
+    const fraction = page.querySelectorAll<HTMLSelectElement>('.map-controls select')[1];
+    fraction.value = 'PAPER_CARDBOARD';
+    fraction.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(status()).toContain('Niciun traseu pentru filtrele selectate'));
+    expect(layer.setRouteFilter.mock.lastCall?.[0]).toMatchObject({ routeId: '', fraction: 'PAPER_CARDBOARD' });
+    const toggle = [...page.querySelectorAll('label')].find((label) => label.textContent?.includes('Afișează traseele'))!;
+    toggle.querySelector('input')!.click();
+    await vi.waitFor(() => expect(layer.setRouteFilter.mock.lastCall?.[0]).toMatchObject({ visible: false }));
+    expect(api.routes).toHaveBeenCalledOnce();
+    expect(layer.showRoutes).toHaveBeenCalledTimes(count);
+  });
+
+  it('cancels route requests across selections, refreshes the selected route list, and clears it on logout', async () => {
+    let reply!: (routes: RunRoute[]) => void;
+    api.routes.mockReturnValueOnce(new Promise<RunRoute[]>((resolve) => { reply = resolve; }))
+      .mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('REST unavailable'))
+      .mockResolvedValueOnce([sampleRoute(otherRunId)]);
+    const fixture = TestBed.createComponent(Dashboard);
+    const page: HTMLElement = fixture.nativeElement;
+    const state = fixture.debugElement.injector.get(DashboardRunState);
+    const status = () => page.querySelector('.route-status')?.textContent;
+    await vi.waitFor(() => expect(status()).toContain('Se încarcă traseele din REST'));
+    state.selectRun(otherRunId);
+    await vi.waitFor(() => expect(status()).toContain('Simularea nu are trasee salvate'));
+    expect(api.routes.mock.calls[0][1].aborted).toBe(true);
+    reply([sampleRoute(runId)]);
+    await fixture.whenStable();
+    expect(state.routes()).toEqual([]);
+
+    const refresh = page.querySelector<HTMLButtonElement>('.map-controls button')!;
+    refresh.click();
+    await vi.waitFor(() => expect(status()).toContain('Traseele nu s-au putut încărca din REST'));
+    expect(page.querySelector('arcgis-map')).not.toBeNull();
+    refresh.click();
+    await vi.waitFor(() => expect(state.routes()).toEqual([sampleRoute(otherRunId)]));
+    expect(api.routes.mock.calls.map(([id]) => id)).toEqual([runId, otherRunId, otherRunId, otherRunId]);
+
+    let afterLogout!: (routes: RunRoute[]) => void;
+    api.routes.mockReturnValueOnce(new Promise<RunRoute[]>((resolve) => { afterLogout = resolve; }));
+    await state.refresh();
+    authorization.set(null);
+    afterLogout([sampleRoute(otherRunId)]);
+    await vi.waitFor(() => expect(api.routes.mock.calls[4][1].aborted).toBe(true));
+    expect(state.routes()).toEqual([]);
+    expect(layer.showRoutes.mock.lastCall?.[0]).toEqual([]);
   });
 });

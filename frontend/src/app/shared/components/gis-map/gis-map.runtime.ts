@@ -12,9 +12,11 @@ import { setAssetPath as setCalciteAssetPath } from '@esri/calcite-components';
 import { MapCenter, SECTOR_6_ZOOM } from './gis-map.config';
 import { createBoundaryLayer, createPlatformLayer } from './gis-map.layers';
 import { operationalLayers } from './gis-map.operational-layers';
+import { routeLayers } from './gis-map.route-layers';
+import type { RouteFilter } from './gis-map.routes';
 import type { RunMapData } from './gis-map.operations';
 import type { CollectionPlatform } from './gis-map.platforms';
-import type { FractionFilter, RunVehicle } from '../../../core/simulation/simulation.models';
+import type { FractionFilter, RunRoute, RunVehicle } from '../../../core/simulation/simulation.models';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{level}/{col}/{row}.png';
 let sdkReady: Promise<unknown> | undefined;
@@ -64,8 +66,10 @@ export interface MapLayers {
   addBoundary(url: string, signal: AbortSignal): Promise<void>;
   addPlatforms(platforms: CollectionPlatform[], signal: AbortSignal): Promise<void>;
   showRun(runId: string, data: RunMapData | null, vehicles: RunVehicle[], signal: AbortSignal): Promise<void>;
+  showRoutes(routes: RunRoute[], signal: AbortSignal): Promise<void>;
   setFraction(fraction: FractionFilter): void;
   setVehiclesVisible(visible: boolean): void;
+  setRouteFilter(filter: RouteFilter): void;
 }
 
 async function addLayer(map: ArcgisMapModel, layer: Layer, signal: AbortSignal, index?: number): Promise<void> {
@@ -108,15 +112,31 @@ export async function initializeMap(
     signal.removeEventListener('abort', cancel);
   }
 
-  const runLayers = operationalLayers(map, () => void element.closePopup().catch(() => undefined), () => element.popup);
+  const closePopup = () => void element.closePopup().catch(() => undefined);
+  const getPopup = () => element.popup;
+  const runLayers = operationalLayers(map, closePopup, getPopup);
+  const collectionRoutes = routeLayers(map, closePopup, getPopup);
+  const orderLayers = () => {
+    collectionRoutes.raiseLines();
+    runLayers.raiseLayers();
+    collectionRoutes.raiseStops();
+  };
   return {
     addBoundary: (url, signal) => addLayer(map, createBoundaryLayer(url), signal, 0),
     async addPlatforms(platforms, signal) {
       await addLayer(map, createPlatformLayer(platforms, operational), signal);
-      runLayers.raiseLayers();
+      orderLayers();
     },
-    showRun: runLayers.showRun,
+    async showRun(runId, data, vehicles, request) {
+      await runLayers.showRun(runId, data, vehicles, request);
+      if (!request.aborted) orderLayers();
+    },
+    async showRoutes(routes, request) {
+      await collectionRoutes.showRoutes(routes, request);
+      if (!request.aborted) orderLayers();
+    },
     setFraction: runLayers.setFraction,
     setVehiclesVisible: runLayers.setVehiclesVisible,
+    setRouteFilter: collectionRoutes.setRouteFilter,
   };
 }

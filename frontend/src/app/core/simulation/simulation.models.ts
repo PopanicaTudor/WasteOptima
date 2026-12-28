@@ -70,29 +70,48 @@ export interface RunVehicle {
   last_simulated_at: string | null;
 }
 
+export const ROUTE_STATUS_LABELS = {
+  planned: 'Planificat', active: 'Activ', completed: 'Finalizat', cancelled: 'Anulat',
+  superseded: 'Înlocuit', failed: 'Eșuat',
+} as const;
+
+export const ROUTE_STOP_STATUS_LABELS = {
+  planned: 'Planificată', in_progress: 'În desfășurare', done: 'Finalizată', skipped: 'Omisă',
+  failed: 'Eșuată', superseded: 'Înlocuită',
+} as const;
+
 export interface RouteStop {
   stop_no: number;
   fraction_code: WasteFraction;
-  status: string;
+  status: keyof typeof ROUTE_STOP_STATUS_LABELS;
   request_id: string | null;
   disposal_point_id: string | null;
   planned_sim_at: string | null;
   container_id: string | null;
   run_platform_id: string | null;
+  platform_label?: string | null;
+  platform_logical_key?: string | null;
+  reference_platform_id?: number | null;
+  disposal_point_name?: string | null;
   longitude: number | null;
   latitude: number | null;
   routing_node: string | null;
+}
+
+export function hasStopLocation(stop: RouteStop): stop is RouteStop & { longitude: number; latitude: number } {
+  return stop.longitude !== null && stop.latitude !== null;
 }
 
 export interface RunRoute {
   run_id: string;
   route_id: string;
   vehicle_id: string;
+  vehicle_logical_key?: string | null;
   fraction_code: WasteFraction;
   replaces_route_id: string | null;
   geometry: { type: 'LineString'; coordinates: [number, number][] };
   planned_distance_m: number;
-  status: string;
+  status: keyof typeof ROUTE_STATUS_LABELS;
   created_sim_at: string;
   activated_sim_at: string | null;
   closed_sim_at: string | null;
