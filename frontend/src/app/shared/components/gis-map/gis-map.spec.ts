@@ -1,9 +1,14 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { User } from 'firebase/auth';
 import { FirebaseService } from '../../../core/firebase/firebase.service';
+import { DashboardRunState } from '../../../core/simulation/dashboard-run.state';
+import { RealtimeSimulation } from '../../../core/simulation/realtime-simulation.service';
 import { centerFromBoundary, loadMapCenter, SECTOR_6_FALLBACK } from './gis-map.config';
 import { GisMap, GIS_MAP_LOADER } from './gis-map';
+
+@Component({ imports: [GisMap], providers: [DashboardRunState], template: '<app-gis-map [operational]="true" />' })
+class OperationalMapFixture {}
 
 describe('GIS map configuration', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -33,7 +38,7 @@ describe('GIS map configuration', () => {
 describe('GisMap', () => {
   const initialize = vi.fn();
   const layers = {
-    addBoundary: vi.fn(), addPlatforms: vi.fn(), showOperations: vi.fn(), showVehicles: vi.fn(),
+    addBoundary: vi.fn(), addPlatforms: vi.fn(), showRun: vi.fn(),
     setFraction: vi.fn(), setVehiclesVisible: vi.fn(),
   };
   const fetchReference = vi.fn();
@@ -43,8 +48,7 @@ describe('GisMap', () => {
   beforeEach(() => {
     layers.addBoundary.mockReset().mockResolvedValue(undefined);
     layers.addPlatforms.mockReset().mockResolvedValue(undefined);
-    layers.showOperations.mockReset().mockResolvedValue(undefined);
-    layers.showVehicles.mockReset().mockResolvedValue(undefined);
+    layers.showRun.mockReset().mockResolvedValue(undefined);
     layers.setFraction.mockReset();
     layers.setVehiclesVisible.mockReset();
     fetchSimulation.mockReset().mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
@@ -59,8 +63,9 @@ describe('GisMap', () => {
       return Promise.resolve(new Response(null, { status: 404 }));
     });
     TestBed.configureTestingModule({
-      imports: [GisMap],
+      imports: [GisMap, OperationalMapFixture],
       providers: [
+        { provide: RealtimeSimulation, useValue: { connection: signal('disconnected'), observe: vi.fn() } },
         { provide: GIS_MAP_LOADER, useValue: initialize },
         { provide: FirebaseService, useValue: {
           getIdToken, sessionState: signal({ status: 'authenticated', role: 'operator', user: { uid: 'demo' } as User }),
@@ -70,6 +75,12 @@ describe('GisMap', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  function runDetail(run: { run_id: string; created_at: string }) {
+    return { ...run, scenario_id: 'scenario', gis_dataset_id: 'release', seed: '1', state_version: '1',
+      horizon_ms: '10000', telemetry_interval_ms: 5000, sim_start_at: run.created_at, simulated_at: run.created_at,
+      initialized_at: null, ended_at: null };
+  }
 
   it('shows loading and then presents the map, zoom controls and attribution', async () => {
     let finish!: (value: typeof layers) => void;
@@ -180,6 +191,8 @@ describe('GisMap', () => {
     let latestVehicleSignal: AbortSignal | undefined;
     fetchSimulation.mockImplementation((url: string, { signal }: { signal: AbortSignal }) => {
       if (url === '/api/v1/runs') return Promise.resolve(Response.json({ data: [latest, older] }));
+      if (url.endsWith('/latest')) return Promise.resolve(Response.json({ data: runDetail(latest) }));
+      if (url.endsWith('/older')) return Promise.resolve(Response.json({ data: runDetail(older) }));
       if (url.includes('/latest/')) {
         latestSignal = signal;
         return new Promise<Response>((resolve) => { respond = resolve; });
@@ -194,8 +207,7 @@ describe('GisMap', () => {
       return Promise.resolve(Response.json({ data: [vehicle] }));
     });
 
-    const fixture = TestBed.createComponent(GisMap);
-    fixture.componentRef.setInput('operational', true);
+    const fixture = TestBed.createComponent(OperationalMapFixture);
     await fixture.whenStable();
     const content: HTMLElement = fixture.nativeElement;
     const status = () => content.querySelector('.operational-status')?.textContent;
@@ -219,10 +231,10 @@ describe('GisMap', () => {
     respond(Response.json({ data: [{ ...container, run_id: 'latest', run_platform_id: 'stale-platform' }] }));
     respondWithVehicles(Response.json({ data: [{ ...vehicle, run_id: 'latest', logical_key: 'stale-vehicle' }] }));
     await fixture.whenStable();
-    expect(layers.showOperations.mock.lastCall?.[0]).toMatchObject({
+    expect(layers.showRun.mock.lastCall?.[1]).toMatchObject({
       threshold: 3000, platforms: [{ id: 'older-platform' }],
     });
-    expect(layers.showVehicles.mock.lastCall?.[0]).toEqual([vehicle]);
+    expect(layers.showRun.mock.lastCall?.[2]).toEqual([vehicle]);
 
     const fraction = content.querySelectorAll<HTMLSelectElement>('.map-controls select')[1];
     fraction.value = 'PAPER_CARDBOARD';
@@ -238,7 +250,7 @@ describe('GisMap', () => {
     expect(content.querySelector('.vehicle-status')?.textContent).toContain('Marcaje ascunse');
 
     content.querySelector<HTMLButtonElement>('.map-controls button')!.click();
-    await vi.waitFor(() => expect(fetchSimulation).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(fetchSimulation).toHaveBeenCalledTimes(10));
     expect(fetchVehicles).toHaveBeenCalledTimes(3);
     expect(run.value).toBe('older');
     for (const [, options] of [...fetchSimulation.mock.calls, ...fetchVehicles.mock.calls]) {
@@ -258,11 +270,11 @@ describe('GisMap', () => {
       status: 'available', last_simulated_at: null,
     };
     fetchSimulation.mockImplementation((url: string) =>
-      Promise.resolve(Response.json({ data: url === '/api/v1/runs' ? [run] : [container] })),
+      Promise.resolve(Response.json({ data: url === '/api/v1/runs' ? [run]
+        : url.endsWith('/active') ? runDetail(run) : [container] })),
     );
     fetchVehicles.mockResolvedValueOnce(new Response(null, { status: 503 }));
-    const fixture = TestBed.createComponent(GisMap);
-    fixture.componentRef.setInput('operational', true);
+    const fixture = TestBed.createComponent(OperationalMapFixture);
     const content: HTMLElement = fixture.nativeElement;
     await vi.waitFor(() => {
       expect(content.querySelector('.vehicle-status')?.textContent).toContain('Datele vehiculelor nu s-au putut încărca');
@@ -276,8 +288,7 @@ describe('GisMap', () => {
 
   it('shows an operational API error and recovers to an empty state after refresh', async () => {
     fetchSimulation.mockResolvedValueOnce(new Response(null, { status: 503 }));
-    const fixture = TestBed.createComponent(GisMap);
-    fixture.componentRef.setInput('operational', true);
+    const fixture = TestBed.createComponent(OperationalMapFixture);
     const content: HTMLElement = fixture.nativeElement;
     const status = () => content.querySelector('.operational-status')?.textContent;
     await vi.waitFor(() => expect(status()).toContain('Lista simulărilor nu s-a putut încărca'));
